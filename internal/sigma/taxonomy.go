@@ -100,7 +100,7 @@ func LoadTaxonomy(dir string) (*Taxonomy, error) {
 
 		m := make(map[string]event.Value, len(f.Match))
 		for k, v := range f.Match {
-			val, err := toValue(v)
+			val, err := matchValue(v)
 			if err != nil {
 				return nil, fmt.Errorf("%s: match %q: %w", p, k, err)
 			}
@@ -115,6 +115,40 @@ func LoadTaxonomy(dir string) (*Taxonomy, error) {
 	}
 	t.Version = hex.EncodeToString(h.Sum(nil))[:16]
 	return t, nil
+}
+
+// matchValue reads one match criterion: a scalar, or a list of scalars
+// meaning any one of them. The list is how a logsource that spans several
+// channels or event ids is written, and it is held as a list Value so the
+// entry keeps one value per key. A list that is empty, repeats a member, or
+// holds a null or anything that is not a scalar is refused: each of those is
+// a typo that would otherwise change which events a rule sees.
+func matchValue(x any) (event.Value, error) {
+	list, ok := x.([]any)
+	if !ok {
+		return toValue(x)
+	}
+	if len(list) == 0 {
+		return event.Value{}, fmt.Errorf("empty list")
+	}
+	vals := make([]event.Value, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	for _, item := range list {
+		v, err := toValue(item)
+		if err != nil {
+			return event.Value{}, err
+		}
+		text, ok := v.Text()
+		if !ok {
+			return event.Value{}, fmt.Errorf("a list member must be a string, a number or a bool")
+		}
+		if seen[text] {
+			return event.Value{}, fmt.Errorf("list repeats %q", text)
+		}
+		seen[text] = true
+		vals = append(vals, v)
+	}
+	return event.List(vals...), nil
 }
 
 // Resolve finds the entry for a rule's logsource. All three components must
@@ -177,15 +211,19 @@ func (t *Taxonomy) MatcherFor(e *TaxonomyEntry) LogSourceMatcher {
 
 	kids := make([]ast.Node, 0, len(keys))
 	for _, k := range keys {
-		v := e.Match[k]
-		m, err := match.Build(nil, []event.Value{v})
+		// A list criterion is the same OR a list of values is in a
+		// detection, so it is built the same way.
+		vals := []event.Value{e.Match[k]}
+		if vals[0].Kind == event.KindList {
+			vals = vals[0].L
+		}
+		m, err := match.Build(nil, vals)
 		if err != nil {
 			// Build with no modifiers on a scalar cannot fail. A panic here
 			// would mean the taxonomy carries a value kind toValue accepted
 			// and Build did not, which is a programming error, not bad input.
 			panic(fmt.Sprintf("taxonomy match %q: %v", k, err))
 		}
-		vals := []event.Value{v}
 		kids = append(kids, &ast.Pred{
 			Field: k, Desc: describe(k, vals), Key: predKey(nil, vals), M: m, Vals: vals,
 		})

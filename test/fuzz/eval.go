@@ -103,6 +103,11 @@ func buildEvent(entry *sigma.TaxonomyEntry, raw Fields) *event.Event {
 		fields[name] = value(v)
 	}
 	for k, v := range entry.Match {
+		// A list criterion admits any one of its members, and a real event
+		// carries one.
+		if v.Kind == event.KindList {
+			v = v.L[0]
+		}
 		fields[k] = v
 	}
 	return &event.Event{Fields: fields}

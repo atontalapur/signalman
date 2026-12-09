@@ -215,3 +215,65 @@ func TestTaxonomyFieldNamesAreTheConcreteNamesSorted(t *testing.T) {
 		t.Fatal("every mapped name is listed")
 	}
 }
+
+// A logsource can span more than one channel or event id: registry_event is
+// Sysmon 12, 13 and 14, and ps_script arrives on two PowerShell channels. A
+// list in the match block means "any one of these", the same OR a list means
+// in a detection.
+func TestTaxonomyMatchListIsAnyOf(t *testing.T) {
+	dir := t.TempDir()
+	body := "logsource:\n  product: windows\n  category: registry_event\n" +
+		"match:\n  channel: Microsoft-Windows-Sysmon/Operational\n  event_id: [12, 13, 14]\nfields: {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "reg.yml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tax, err := LoadTaxonomy(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, ok := tax.Resolve(LogSource{Product: "windows", Category: "registry_event"})
+	if !ok {
+		t.Fatal("entry did not resolve")
+	}
+	m := tax.MatcherFor(e)
+	ev := func(id int64) *event.Event {
+		return &event.Event{Fields: map[string]event.Value{
+			"channel":  event.String("Microsoft-Windows-Sysmon/Operational"),
+			"event_id": event.Int(id),
+		}}
+	}
+	for _, id := range []int64{12, 13, 14} {
+		if !m.Matches(ev(id)) {
+			t.Errorf("event id %d must be admitted", id)
+		}
+	}
+	for _, id := range []int64{1, 11, 15, 121} {
+		if m.Matches(ev(id)) {
+			t.Errorf("event id %d must not be admitted", id)
+		}
+	}
+	other := ev(13)
+	other.Fields["channel"] = event.String("Security")
+	if m.Matches(other) {
+		t.Error("the channel criterion still applies beside a list")
+	}
+}
+
+func TestTaxonomyRejectsABadMatchList(t *testing.T) {
+	for name, list := range map[string]string{
+		"empty":     "[]",
+		"nested":    "[[1, 2], 3]",
+		"mapping":   "[{a: 1}]",
+		"duplicate": "[12, 12]",
+		"null":      "[12, null]",
+	} {
+		dir := t.TempDir()
+		body := "logsource:\n  product: windows\n  category: registry_event\nmatch:\n  event_id: " + list + "\nfields: {}\n"
+		if err := os.WriteFile(filepath.Join(dir, "reg.yml"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadTaxonomy(dir); err == nil {
+			t.Errorf("%s list %s must be a load error", name, list)
+		}
+	}
+}

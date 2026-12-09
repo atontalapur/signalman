@@ -23,6 +23,10 @@ fields:
 - `match` says which events belong to this logsource. It compiles into a
   `LogSourceMatcher`, an AND over the criteria, evaluated with the same
   matchers and the same walker as the rule condition.
+  A criterion may be a list, which means any one of its members:
+  `event_id: [12, 13, 14]` for `registry_event`, or two channels for
+  `ps_script`. It is the same OR a list of values is in a detection. An
+  empty list, a repeated member, or a null member is a load error.
 - `fields` maps the rule's abstract field name to the event's field name.
   Sysmon calls it `Image`; the Security channel calls the same thing
   `NewProcessName`.
