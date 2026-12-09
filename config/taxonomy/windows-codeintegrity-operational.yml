@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  service: codeintegrity-operational
+match:
+  channel: Microsoft-Windows-CodeIntegrity/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  FileNameBuffer: FileNameBuffer
+  ProcessNameBuffer: ProcessNameBuffer
+  RequestedPolicy: RequestedPolicy

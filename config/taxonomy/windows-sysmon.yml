@@ -1,0 +1,8 @@
+logsource:
+  product: windows
+  service: sysmon
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+fields:
+  EventID: event_id
+  Channel: channel

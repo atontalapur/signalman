@@ -1,0 +1,12 @@
+logsource:
+  product: windows
+  service: applocker
+match:
+  channel:
+    - Microsoft-Windows-AppLocker/MSI and Script
+    - Microsoft-Windows-AppLocker/EXE and DLL
+    - Microsoft-Windows-AppLocker/Packaged app-Deployment
+    - Microsoft-Windows-AppLocker/Packaged app-Execution
+fields:
+  EventID: event_id
+  Channel: channel

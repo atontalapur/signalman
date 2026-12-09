@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  service: openssh
+match:
+  channel: OpenSSH/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  process: process
+  payload: Payload

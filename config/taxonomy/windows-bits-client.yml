@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  service: bits-client
+match:
+  channel: Microsoft-Windows-Bits-Client/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  RemoteName: RemoteName
+  LocalName: LocalName
+  processPath: ProcessPath

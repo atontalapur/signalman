@@ -1,0 +1,15 @@
+logsource:
+  product: windows
+  service: appxdeployment-server
+match:
+  channel: Microsoft-Windows-AppXDeploymentServer/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  Path: Path
+  PackageSourceUri: PackageSourceUri
+  PackageFullName: PackageFullName
+  ErrorCode: ErrorCode
+  Flags: Flags
+  HasFullTrust: HasFullTrust
+  CallingProcess: CallingProcess

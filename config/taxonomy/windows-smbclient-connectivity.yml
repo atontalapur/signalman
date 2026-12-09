@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  service: smbclient-connectivity
+match:
+  channel: Microsoft-Windows-SmbClient/Connectivity
+fields:
+  EventID: event_id
+  Channel: channel
+  ServerAddress: ServerAddress
+  Address: Address
+  RemoteAddress: RemoteAddress

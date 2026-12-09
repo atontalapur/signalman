@@ -1,0 +1,8 @@
+logsource:
+  product: windows
+  service: capi2
+match:
+  channel: Microsoft-Windows-CAPI2/Operational
+fields:
+  EventID: event_id
+  Channel: channel

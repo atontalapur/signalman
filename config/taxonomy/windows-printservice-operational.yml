@@ -1,0 +1,8 @@
+logsource:
+  product: windows
+  service: printservice-operational
+match:
+  channel: Microsoft-Windows-PrintService/Operational
+fields:
+  EventID: event_id
+  Channel: channel

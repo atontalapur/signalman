@@ -54,6 +54,37 @@ func TestShippedTaxonomyFieldNamesDoNotCollideOnCase(t *testing.T) {
 	}
 }
 
+// TestCorpusRuleFieldsSurviveTheNormalizer covers the names the test above
+// cannot see: a field a rule reads that no entry lists. If it differs only
+// in case from a taxonomy name, the normalizer renames the event's field
+// away from the spelling the rule reads.
+func TestCorpusRuleFieldsSurviveTheNormalizer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("corpus acceptance is not a short test")
+	}
+	if _, err := os.Stat("../../corpora/sigmahq/rules"); err != nil {
+		t.Skip("SigmaHQ corpus not vendored")
+	}
+	tax := shippedTax(t)
+	canon := map[string]string{}
+	for _, name := range tax.FieldNames() {
+		canon[strings.ToLower(name)] = name
+	}
+	for _, tree := range []string{"rules", "rules-emerging-threats", "rules-threat-hunting", "rules-compliance"} {
+		rs, _, err := LoadRuleSet(filepath.Join("../../corpora/sigmahq", tree), tax)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range rs.Rules {
+			for _, f := range rs.Rules[i].Fields {
+				if c, ok := canon[strings.ToLower(f)]; ok && c != f {
+					t.Errorf("%s reads %q, which the normalizer spells %q", rs.Rules[i].Path, f, c)
+				}
+			}
+		}
+	}
+}
+
 // thorConfig is the part of SigmaHQ's tests/thor.yml this test reads. That
 // file is what SigmaHQ's own regression runner binds logsources with, so it
 // is the reference a Windows entry here is checked against.
@@ -240,6 +271,68 @@ func TestShippedTaxonomyBindings(t *testing.T) {
 			map[string]string{"EventID": "event_id", "Channel": "channel"}},
 		{LogSource{Product: "windows", Category: "sysmon_status"}, []string{"Microsoft-Windows-Sysmon/Operational"}, []string{"16", "4"},
 			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "windefend"}, []string{"Microsoft-Windows-Windows Defender/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel", "NewValue": "New Value", "ThreatName": "Threat Name", "ProcessName": "Process Name"}},
+		{LogSource{Product: "windows", Service: "appxdeployment-server"}, []string{"Microsoft-Windows-AppXDeploymentServer/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "codeintegrity-operational"}, []string{"Microsoft-Windows-CodeIntegrity/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "firewall-as"}, []string{"Microsoft-Windows-Windows Firewall With Advanced Security/Firewall"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "msexchange-management"}, []string{"MSExchange Management"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "bits-client"}, []string{"Microsoft-Windows-Bits-Client/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "dns-client"}, []string{"Microsoft-Windows-DNS Client Events/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "iis-configuration"}, []string{"Microsoft-IIS-Configuration/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "taskscheduler"}, []string{"Microsoft-Windows-TaskScheduler/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "sysmon"}, []string{"Microsoft-Windows-Sysmon/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "ntlm"}, []string{"Microsoft-Windows-NTLM/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "powershell-classic"}, []string{"Windows PowerShell"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "applocker"}, []string{"Microsoft-Windows-AppLocker/EXE and DLL", "Microsoft-Windows-AppLocker/MSI and Script", "Microsoft-Windows-AppLocker/Packaged app-Deployment", "Microsoft-Windows-AppLocker/Packaged app-Execution"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "security-mitigations"}, []string{"Microsoft-Windows-Security-Mitigations/Kernel Mode", "Microsoft-Windows-Security-Mitigations/User Mode"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "wmi"}, []string{"Microsoft-Windows-WMI-Activity/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "appmodel-runtime"}, []string{"Microsoft-Windows-AppModel-Runtime/Admin"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "appxpackaging-om"}, []string{"Microsoft-Windows-AppxPackaging/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "capi2"}, []string{"Microsoft-Windows-CAPI2/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "certificateservicesclient-lifecycle-system"}, []string{"Microsoft-Windows-CertificateServicesClient-Lifecycle-System/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "diagnosis-scripted"}, []string{"Microsoft-Windows-Diagnosis-Scripted/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "ldap"}, []string{"Microsoft-Windows-LDAP-Client/Debug"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "lsa-server"}, []string{"Microsoft-Windows-LSA/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "openssh"}, []string{"OpenSSH/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "shell-core"}, []string{"Microsoft-Windows-Shell-Core/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "smbclient-security"}, []string{"Microsoft-Windows-SmbClient/Security"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "smbserver-connectivity"}, []string{"Microsoft-Windows-SMBServer/Connectivity"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "terminalservices-localsessionmanager"}, []string{"Microsoft-Windows-TerminalServices-LocalSessionManager/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "printservice-admin"}, []string{"Microsoft-Windows-PrintService/Admin"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "printservice-operational"}, []string{"Microsoft-Windows-PrintService/Operational"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Product: "windows", Service: "smbclient-connectivity"}, []string{"Microsoft-Windows-SmbClient/Connectivity"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel"}},
+		{LogSource{Category: "antivirus"}, []string{"Microsoft-Windows-Windows Defender/Operational"}, []string{"1006", "1007", "1008", "1009", "1010", "1011", "1012", "1017", "1018", "1019", "1115", "1116"},
+			map[string]string{"EventID": "event_id", "Channel": "channel", "Signature": "Threat Name", "Filename": "Path"}},
 	}
 	tax := shippedTax(t)
 	for _, c := range cases {

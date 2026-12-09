@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  service: smbclient-security
+match:
+  channel: Microsoft-Windows-SmbClient/Security
+fields:
+  EventID: event_id
+  Channel: channel
+  UserName: UserName
+  ServerName: ServerName

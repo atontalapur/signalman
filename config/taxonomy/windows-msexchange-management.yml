@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: msexchange-management
+match:
+  channel: MSExchange Management
+fields:
+  EventID: event_id
+  Channel: channel
+  Data: Data

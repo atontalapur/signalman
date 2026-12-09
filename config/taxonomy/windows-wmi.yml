@@ -1,0 +1,13 @@
+logsource:
+  product: windows
+  service: wmi
+match:
+  channel: Microsoft-Windows-WMI-Activity/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  Operation: Operation
+  Provider: Provider
+  Query: Query
+  User: User
+  PossibleCause: PossibleCause

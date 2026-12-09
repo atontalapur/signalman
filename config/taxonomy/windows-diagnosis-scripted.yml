@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: diagnosis-scripted
+match:
+  channel: Microsoft-Windows-Diagnosis-Scripted/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  PackagePath: PackagePath

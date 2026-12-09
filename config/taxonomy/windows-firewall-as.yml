@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  service: firewall-as
+match:
+  channel: Microsoft-Windows-Windows Firewall With Advanced Security/Firewall
+fields:
+  EventID: event_id
+  Channel: channel
+  ModifyingApplication: ModifyingApplication
+  ApplicationPath: ApplicationPath
+  Action: Action

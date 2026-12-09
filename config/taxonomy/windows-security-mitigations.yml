@@ -1,0 +1,12 @@
+logsource:
+  product: windows
+  service: security-mitigations
+match:
+  channel:
+    - Microsoft-Windows-Security-Mitigations/Kernel Mode
+    - Microsoft-Windows-Security-Mitigations/User Mode
+fields:
+  EventID: event_id
+  Channel: channel
+  ProcessPath: ProcessPath
+  ImageName: ImageName

@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: appmodel-runtime
+match:
+  channel: Microsoft-Windows-AppModel-Runtime/Admin
+fields:
+  EventID: event_id
+  Channel: channel
+  ImageName: ImageName

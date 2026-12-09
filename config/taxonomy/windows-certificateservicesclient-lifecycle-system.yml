@@ -1,0 +1,8 @@
+logsource:
+  product: windows
+  service: certificateservicesclient-lifecycle-system
+match:
+  channel: Microsoft-Windows-CertificateServicesClient-Lifecycle-System/Operational
+fields:
+  EventID: event_id
+  Channel: channel

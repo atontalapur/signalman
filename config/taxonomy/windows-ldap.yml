@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  service: ldap
+match:
+  channel: Microsoft-Windows-LDAP-Client/Debug
+fields:
+  EventID: event_id
+  Channel: channel
+  SearchFilter: SearchFilter
+  DistinguishedName: DistinguishedName

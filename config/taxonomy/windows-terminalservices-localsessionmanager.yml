@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: terminalservices-localsessionmanager
+match:
+  channel: Microsoft-Windows-TerminalServices-LocalSessionManager/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  Address: Address

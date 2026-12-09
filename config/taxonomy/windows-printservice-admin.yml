@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: printservice-admin
+match:
+  channel: Microsoft-Windows-PrintService/Admin
+fields:
+  EventID: event_id
+  Channel: channel
+  ErrorCode: ErrorCode

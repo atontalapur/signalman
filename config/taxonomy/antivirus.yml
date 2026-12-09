@@ -1,0 +1,22 @@
+logsource:
+  category: antivirus
+match:
+  channel: Microsoft-Windows-Windows Defender/Operational
+  event_id:
+    - 1006
+    - 1007
+    - 1008
+    - 1009
+    - 1010
+    - 1011
+    - 1012
+    - 1017
+    - 1018
+    - 1019
+    - 1115
+    - 1116
+fields:
+  EventID: event_id
+  Channel: channel
+  Signature: Threat Name
+  Filename: Path
