@@ -144,3 +144,22 @@ func TestNoiseCorpusCatchesANameOnlyRule(t *testing.T) {
 		t.Fatalf("a rule on certutil.exe alone should exceed its budget on the benign corpus: code %d\n%s", code, stdout)
 	}
 }
+
+// A sample line quotes the event's raw JSON, which may hold DEL and the C1
+// controls unescaped (JSON only requires escapes below U+0020). They must
+// not reach the terminal as they are.
+func TestNoiseSamplesHoldNoTerminalControls(t *testing.T) {
+	dir := t.TempDir()
+	line := `{"channel":"Microsoft-Windows-Sysmon/Operational","event_id":1,"Image":"C:\\Windows\\System32\\rundll32.exe",` +
+		`"CommandLine":"rundll32.exe comsvcs.dll, MiniDump ` + "\u009b2J\u007f" + `","ParentImage":"C:\\Windows\\explorer.exe"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.ndjson"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := cli(t, "noise", "--taxonomy", testTaxonomy, "../../rules/proc_dump.yml", "--corpus", dir)
+	if code != exitOK || !strings.Contains(stdout, "matches   1") {
+		t.Fatalf("code %d\n%s%s", code, stdout, stderr)
+	}
+	if strings.ContainsAny(stdout, "\u009b\u007f") || !strings.Contains(stdout, `MiniDump \x9b2J\x7f`) {
+		t.Fatalf("the sample holds a raw control character:\n%q", stdout)
+	}
+}
