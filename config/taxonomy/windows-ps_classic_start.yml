@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  category: ps_classic_start
+match:
+  channel: Windows PowerShell
+  event_id: 400
+fields:
+  EventID: event_id
+  Channel: channel
+  Data: Data

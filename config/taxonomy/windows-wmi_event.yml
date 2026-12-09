@@ -1,0 +1,13 @@
+logsource:
+  product: windows
+  category: wmi_event
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id:
+    - 19
+    - 20
+    - 21
+fields:
+  EventID: event_id
+  Channel: channel
+  Destination: Destination

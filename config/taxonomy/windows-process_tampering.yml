@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  category: process_tampering
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 25
+fields:
+  EventID: event_id
+  Channel: channel
+  Image: Image
+  Type: Type
