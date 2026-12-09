@@ -173,3 +173,40 @@ func TestSinkCanaryRuleMirrorsThePipelineRule(t *testing.T) {
 		t.Errorf("SignalmanSinkCanaryAbsent is %+v; want a page on absent(signalman_sink_canary_age_seconds)", a)
 	}
 }
+
+// The compose stacks are for one machine: ClickHouse takes the password in
+// the file, Redpanda and Prometheus take none, and Grafana lets anyone in as
+// a viewer. A port published without a host address listens on every
+// interface, so each one must name loopback.
+func TestComposePublishesPortsOnLoopbackOnly(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(deployDir, "docker-compose*.yml"))
+	if err != nil || len(files) < 2 {
+		t.Fatalf("compose files: %v, %v", files, err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var compose struct {
+			Services map[string]struct {
+				Ports []string `yaml:"ports"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal(b, &compose); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		published := 0
+		for name, svc := range compose.Services {
+			for _, p := range svc.Ports {
+				published++
+				if !strings.HasPrefix(p, "127.0.0.1:") {
+					t.Errorf("%s: service %s publishes %q on every interface; want 127.0.0.1:%s", filepath.Base(f), name, p, p)
+				}
+			}
+		}
+		if published == 0 {
+			t.Errorf("%s: no published ports found; has the ports syntax changed?", f)
+		}
+	}
+}
