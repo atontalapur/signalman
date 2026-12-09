@@ -24,6 +24,10 @@ fuzzer and the corpus tools generate rules that never touch the disk.
    unsupported or contradictory modifier chain is `modifier`. The two are
    told apart with `errors.Is(err, match.ErrUnsupportedModifier)`, never by
    error text: the text is for humans and will change, the code is counted.
+   A `|re` pattern that compiles to more than 2000 instructions is
+   `modifier` too, naming the field and the size: a regex test costs up to
+   the value length times the program size, and the largest pattern in the
+   SigmaHQ corpus compiles to 1003. See `docs/modifiers.md`.
 5. **Parse each condition arm.** An aggregation pipe is `aggregation`, with
    the phrase "aggregation is not supported" and the condition's line number.
    Anything else the parser rejects is `condition`.

@@ -1,7 +1,10 @@
 package match
 
 import (
+	"errors"
+	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 
 	"github.com/atontalapur/signalman/internal/event"
@@ -78,11 +81,50 @@ func Regex(pattern string, caseInsensitive bool) (Matcher, error) {
 	return regexMatcher(re), nil
 }
 
+// MaxRegexProgram caps a |re pattern's compiled program, in instructions.
+// Go's regexp never backtracks, so a match costs at most the input length
+// times the program size, and the program is the factor a rule controls:
+// (?:a?){1000}b is 13 bytes, compiles to 2003 instructions, and takes about
+// a second on one 64 KiB value. The input is bounded where events are
+// admitted (the normalizer's MaxValueLen, 64 KiB), so this cap bounds the
+// product. The largest pattern in the SigmaHQ corpus is .{1000,}, 1003
+// instructions, and the median is 29; the cap is twice the largest.
+const MaxRegexProgram = 2000
+
+// ErrRegexTooLarge is wrapped, beside ErrUnsupportedModifier, by the
+// rejection of a pattern over MaxRegexProgram. Like ErrFanOut it marks a
+// deliberate load-time budget, not Sigma semantics, and the differential
+// fuzzer recognizes it by this type.
+var ErrRegexTooLarge = errors.New("regex program over budget")
+
 func compileRegex(pattern string, caseInsensitive bool) (*regexp.Regexp, error) {
 	if caseInsensitive {
 		pattern = "(?i)" + pattern
 	}
-	return regexp.Compile(pattern)
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, err
+	}
+	if n := regexProgramSize(pattern); n > MaxRegexProgram {
+		return nil, fmt.Errorf("%w: %w: the pattern compiles to %d instructions, over the limit of %d",
+			ErrUnsupportedModifier, ErrRegexTooLarge, n, MaxRegexProgram)
+	}
+	return re, nil
+}
+
+// regexProgramSize is the instruction count of the program regexp.Compile
+// builds for pattern: the same parse flags, Simplify, and Compile. It is
+// called only for a pattern regexp.Compile accepted, so neither step fails.
+func regexProgramSize(pattern string) int {
+	re, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return 0
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return 0
+	}
+	return len(prog.Inst)
 }
 
 func regexMatcher(re *regexp.Regexp) Matcher { return onText(re.MatchString) }
