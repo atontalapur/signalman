@@ -88,11 +88,11 @@ func compileMap(m map[string]any) (ast.Node, error) {
 
 		vals, err := valueList(m[key])
 		if err != nil {
-			return nil, fmt.Errorf("field %q: %w", key, err)
+			return nil, &fieldError{key, err}
 		}
 		matcher, err := match.Build(mods, vals)
 		if err != nil {
-			return nil, fmt.Errorf("field %q: %w", key, err)
+			return nil, &fieldError{key, err}
 		}
 		kids = append(kids, &ast.Pred{
 			Field: field, Desc: describe(key, vals), Key: predKey(mods, vals), M: matcher,
@@ -237,3 +237,13 @@ func predKey(mods []string, vals []event.Value) string {
 	b.WriteString(")")
 	return b.String()
 }
+
+// fieldError is a detection error on one field key. The loader reads the
+// key from it to find the line, instead of parsing the message.
+type fieldError struct {
+	key string
+	err error
+}
+
+func (e *fieldError) Error() string { return fmt.Sprintf("field %q: %v", e.key, e.err) }
+func (e *fieldError) Unwrap() error { return e.err }

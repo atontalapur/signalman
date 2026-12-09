@@ -152,7 +152,12 @@ func LoadRuleBytes(path string, src []byte, tax *Taxonomy) (*Rule, *LoadError) {
 			// acceptance report.
 			code = CodeModifier
 		}
-		lerr := fail(code, err.Error(), 1)
+		line := 1
+		var ferr *fieldError
+		if errors.Is(err, match.ErrRegexTooLarge) && errors.As(err, &ferr) {
+			line = fieldLine(src, ferr.key)
+		}
+		lerr := fail(code, err.Error(), line)
 		lerr.Err = err
 		return nil, lerr
 	}
@@ -504,6 +509,20 @@ func keyLine(src []byte, key string) int {
 		}
 	}
 	return 1
+}
+
+// fieldLine is the line of the first use of a field key under detection,
+// plain, quoted, or as a list item, and the detection line when the key is
+// written some other way.
+func fieldLine(src []byte, key string) int {
+	for i, line := range strings.Split(string(src), "\n") {
+		t := strings.TrimPrefix(strings.TrimSpace(line), "- ")
+		t = strings.TrimLeft(t, `'"`)
+		if rest, ok := strings.CutPrefix(t, key); ok && strings.HasPrefix(strings.TrimLeft(rest, `'" `), ":") {
+			return i + 1
+		}
+	}
+	return keyLine(src, "detection:")
 }
 
 // budgetValue reads the optional budget key: a finite, non-negative number
