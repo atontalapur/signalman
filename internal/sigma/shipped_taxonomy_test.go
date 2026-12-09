@@ -196,6 +196,8 @@ func TestShippedTaxonomyBindings(t *testing.T) {
 			map[string]string{"EventID": "event_id", "Channel": "channel", "SubjectUserName": "SubjectUserName"}},
 		{LogSource{Product: "windows", Category: "image_load"}, []string{"Microsoft-Windows-Sysmon/Operational"}, []string{"7"},
 			map[string]string{"EventID": "event_id", "Channel": "channel", "ImageLoaded": "ImageLoaded"}},
+		{LogSource{Product: "windows", Service: "system"}, []string{"System"}, nil,
+			map[string]string{"EventID": "event_id", "Channel": "channel", "Provider_Name": "Provider_Name"}},
 	}
 	tax := shippedTax(t)
 	for _, c := range cases {
