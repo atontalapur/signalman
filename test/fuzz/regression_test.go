@@ -15,9 +15,15 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/atontalapur/signalman/internal/broker"
 	"github.com/atontalapur/signalman/internal/engine/v1"
 	"github.com/atontalapur/signalman/internal/event"
+	"github.com/atontalapur/signalman/internal/obs"
+	"github.com/atontalapur/signalman/internal/pipe"
 	"github.com/atontalapur/signalman/internal/sigma"
+	"github.com/atontalapur/signalman/internal/sigma/ast"
 )
 
 // regressionCorpus is the SigmaHQ clone. Its regression_data tree holds real
@@ -156,24 +162,65 @@ func sigmaFields(obj map[string]any) (Fields, bool) {
 	return out, ok
 }
 
-// wireEvent is the same record as a producer sends it to the pipeline: the
-// two System fields the taxonomy's match criteria read are spelled channel
-// and event_id, as in every fixture and corpus file in this repository, and
-// everything else keeps the name the source gave it. Nothing here consults
-// the taxonomy, so the logsource test and the field renames are both under
-// test rather than stamped on.
-func wireEvent(f Fields) *event.Event {
-	fields := make(map[string]event.Value, len(f))
+// wireEvent sends the same record through the pipeline's own normalizer,
+// as a producer would: a JSON object in which the event id is spelled
+// event_id, as in every fixture and corpus file in this repository, and
+// everything else keeps the name the source gave it. The normalizer folds
+// field-name case onto the taxonomy's spelling, so a rule field that only
+// survives because the test skipped that step would be caught here. Nothing
+// stamps the taxonomy's match criteria on the event: the logsource test and
+// the field renames are both under test.
+func wireEvent(t *testing.T, n *pipe.Normalizer, f Fields) *event.Event {
+	t.Helper()
+	wire := make(map[string]any, len(f)+1)
 	for k, v := range f {
-		switch k {
-		case "EventID":
+		if k == "EventID" {
 			k = "event_id"
-		case "Channel":
-			k = "channel"
 		}
-		fields[k] = value(v)
+		wire[k] = v
 	}
-	return &event.Event{Fields: fields}
+	wire["event_time"] = "2026-01-01T00:00:00Z"
+	raw, err := json.Marshal(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := &pipe.Item{
+		Rec:   broker.Record{Value: raw},
+		Event: &event.Event{Source: "sysmon", Raw: raw},
+	}
+	n.Normalize(it)
+	if it.Drop != nil {
+		t.Fatalf("normalizer dropped a regression event: %s %s", it.Drop.Reason, it.Drop.Detail)
+	}
+	return it.Event
+}
+
+// readsBool reports whether the rule compares a field with a YAML boolean.
+// The oracle cannot answer those: see KNOWN_DIVERGENCES.md.
+func readsBool(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.And:
+		for _, c := range n.Children {
+			if readsBool(c) {
+				return true
+			}
+		}
+	case *ast.Or:
+		for _, c := range n.Children {
+			if readsBool(c) {
+				return true
+			}
+		}
+	case *ast.Not:
+		return readsBool(n.Child)
+	case *ast.Pred:
+		for _, v := range n.Vals {
+			if v.Kind == event.KindBool {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // TestCorpusRegressionEvents checks every loaded corpus rule that has a
@@ -204,6 +251,7 @@ func TestCorpusRegressionEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	index := ruleIndex(t)
+	norm := pipe.NewNormalizer(tax, pipe.NormalizeConfig{}, obs.New(prometheus.NewRegistry()))
 
 	var infos []string
 	err = filepath.WalkDir(filepath.Join(regressionCorpus, "regression_data"), func(p string, d fs.DirEntry, err error) error {
@@ -251,6 +299,10 @@ func TestCorpusRegressionEvents(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		entry, ok := tax.Resolve(ls)
+		if !ok {
+			t.Fatalf("%s: rule loaded but logsource %s does not resolve", rulePath, ls)
+		}
 		tl := byLogsource[ls.String()]
 		if tl == nil {
 			tl = &tally{}
@@ -272,7 +324,7 @@ func TestCorpusRegressionEvents(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s event %d: a value the bridge cannot carry", sample, i)
 				}
-				verdicts := eng.Evaluate(wireEvent(f))
+				verdicts := eng.Evaluate(wireEvent(t, norm, f))
 				if len(verdicts) != 1 {
 					t.Fatalf("%s: %d verdicts for one rule", rulePath, len(verdicts))
 				}
@@ -282,7 +334,20 @@ func TestCorpusRegressionEvents(t *testing.T) {
 					matched++
 				}
 
-				want, res, errP := o.Eval(string(src), f)
+				// The oracle has no taxonomy, so it reads the names the
+				// rule writes. Where the entry renames one to a different
+				// event field, give the oracle that field under the rule's
+				// name as well.
+				asked := make(Fields, len(f))
+				for k, v := range f {
+					asked[k] = v
+				}
+				for ruleName, eventName := range entry.Fields {
+					if v, ok := f[eventName]; ok {
+						asked[ruleName] = v
+					}
+				}
+				want, res, errP := o.Eval(string(src), asked)
 				switch {
 				case errors.Is(errP, ErrOracleBroken):
 					t.Fatalf("oracle bridge broken on %s: %v", rulePath, errP)
@@ -295,7 +360,11 @@ func TestCorpusRegressionEvents(t *testing.T) {
 					tl.refused++
 				case got == want:
 					tl.compared++
-				case missingField(res.Fields, f):
+				case readsBool(r.Cond):
+					// KNOWN_DIVERGENCES.md: the oracle compares a YAML
+					// boolean as the integer 1 against a TEXT column.
+					tl.gap++
+				case missingField(res.Fields, asked):
 					// KNOWN_DIVERGENCES.md: SQL answers a comparison
 					// against a missing column with NULL, so a negated
 					// condition over an absent field differs from Sigma.

@@ -302,6 +302,21 @@ recognizes the shape instead of reporting a decision as a bug. Only under
 value as `''`, so a value such as `a='` used to read as an empty comparison
 and suppress a real mismatch.
 
+### A rule value that is a YAML boolean
+
+`HasFullTrust: true` reaches the sqlite backend as `HasFullTrust=true`,
+and SQLite's `true` is the integer 1. The oracle's columns have `TEXT`
+affinity, so the event's `"true"` never equals it and the oracle answers
+false. Signalman compares the boolean's text form, which is what the
+event carries. SigmaHQ's own regression sample for rule `e54279c7` expects
+a match, which is the verdict Signalman gives.
+
+The generative fuzzer writes only string rule values, so it cannot reach
+this. `TestCorpusRegressionEvents` can, and counts such a case as a gap
+when the rule's bound tree holds a boolean value (`readsBool`), keyed on
+the value kind, not on text. Signalman's verdict is still held to
+SigmaHQ's expected match count.
+
 ## The bridge cannot express the case
 
 Counted as skipped, not as agreement.
