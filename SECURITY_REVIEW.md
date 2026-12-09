@@ -2,7 +2,7 @@
 
 Reviewed 2026-12-08 at commit `8b0caa4` (`main`). Fixes are on the branch
 `security-review`. File and line references are to `8b0caa4`, before the
-fixes.
+fixes. N1 and N2 were fixed on 2026-12-09, after the owner decided them.
 
 ## Threat model
 
@@ -26,7 +26,7 @@ Three long-running processes and a set of command line tools.
 | `events.raw` record value, key (`host_id`) and `source` header | Anything that can log to a monitored host or produce to the topic. Field values such as command lines are attacker-controlled. |
 | Rule files (`-rules`, `rules/`), fixture files (`*.test.yml`) | Rule authors. In CI (`rules.yml`) these come from a pull request, including one from a fork. |
 | Taxonomy files, rollout file, CLI flags, `SIGNALMAN_CLICKHOUSE_DSN` | The operator. |
-| `/metrics` on `:9464`, `:9465`, `:9466`, `:9467` | Anyone who can reach the port. Read only, no request body is used. |
+| `/metrics` on ports 9464, 9465, 9466, 9467 | Anyone who can reach the port: the local machine by default since N2, the network before it or with a wider `-metrics-addr`. Read only, no request body is used. |
 | Internal topics (`alerts`, `events.norm`, `verdicts.*`, `drops`) read back by the sink, differ and audit | Anyone who can produce to Kafka. |
 | Event and corpus files given to `explain`, `noise`, `gates`, `loadgen` | The analyst, but the content is captured events. |
 | Prometheus HTTP API responses read by `cutover` | The Prometheus server named by `-prom`. |
@@ -54,7 +54,8 @@ Three long-running processes and a set of command line tools.
 
 ### Authentication and authorization
 
-There is none inside the project. `/metrics` is unauthenticated. Kafka
+There is none inside the project. `/metrics` is unauthenticated and binds
+to loopback by default (N2). Kafka
 connections are plaintext and unauthenticated. ClickHouse uses the user and
 password in the DSN, which defaults to the compose credentials. Access
 control is expected from the network. GitHub workflows use the default
@@ -102,8 +103,8 @@ write, on a tag on `main`) and the `comment` job in `rules.yml`
 | F5 | low | `explain` and `noise` write terminal control characters from events and rules | `internal/explain/explain.go:263`, `cmd/signalman/noise.go:72` | fixed |
 | F6 | low | `jira_sync.py` sends the API token over plain http and to redirect targets | `scripts/jira_sync.py:55,75` | fixed |
 | F7 | low | Oracle lockfile pins a certifi with a distrusted root, PYSEC-2026-4320 | `test/fuzz/requirements.txt:3` | fixed |
-| N1 | medium | Regex evaluation cost is not bounded at rule load | `internal/sigma/match/string.go:81` | needs a human look |
-| N2 | medium | `/metrics` listens on every interface with no authentication | `cmd/signalmand/main.go:107` and the other two binaries | needs a human look |
+| N1 | medium | Regex evaluation cost is not bounded at rule load | `internal/sigma/match/string.go:81` | fixed |
+| N2 | medium | `/metrics` listens on every interface with no authentication | `cmd/signalmand/main.go:107`, `cmd/signalman-sink/main.go:101`, `cmd/differ/main.go:56` | fixed |
 | N3 | medium | No TLS or authentication option for Kafka; default ClickHouse DSN carries the compose password | `internal/broker/kafka/kafka.go:52`, `internal/backend/ch/schema.go:48` | needs a human look |
 | N4 | low | A symlinked rule directory loads no rules and reports nothing | `internal/sigma/ruleset.go:98` | needs a human look |
 | N5 | low | diskcache 5.6.3 in the oracle lockfile, PYSEC-2026-2447, no fixed release | `test/fuzz/requirements.txt:183` | accepted risk |
@@ -252,53 +253,108 @@ pass on it.
 
 Fix. `290ab7f`. Only the certifi version and its two hashes change.
 
-## Needs a human look
-
-Each of these needs a decision the review could not take: a CLI default, a
-new flag, or a rule acceptance change.
-
 ### N1. Regex cost is input times program size, with no cap (medium)
 
-Go's `regexp` is linear in the input for a fixed pattern, but the constant
-is the compiled program size, and `compileRegex` accepts any pattern Go
-accepts. Measured with `regexp.Compile` and `MatchString`, which is what
+Impact. Go's `regexp` is linear in the input for a fixed pattern, but the
+constant is the compiled program size, and `compileRegex` accepted any
+pattern Go accepts. A rule with a large program stalls a match worker on
+every crafted event, and field values like command lines are
+attacker-controlled. The pipeline lags and does not drop, so the effect is
+delayed detection.
+
+Evidence. Measured with `regexp.Compile` and `MatchString`, which is what
 `match.compileRegex` and `regexMatcher` call, against a 64 KiB value of
-`a` (the normalizer's value limit):
+`a`. This was measured on the regexp calls, not through a running
+pipeline.
 
-| Pattern | Match time |
-|---|---|
-| `(?:a?){1000}b` (13 bytes) | 0.94 s |
-| the same repeated 10 times (121 bytes) | 11.8 s |
-| repeated 50 times (601 bytes) | 53 s |
+| Pattern | Program | Match time |
+|---|---|---|
+| `(?:a?){1000}b` (13 bytes) | 2003 instructions | 0.94 s |
+| the same repeated 10 times (121 bytes) | 20003 | 11.8 s |
+| repeated 50 times (601 bytes) | not measured | 53 s |
 
-This was measured on the regexp calls, not through a running pipeline. A
-rule with such a pattern stalls a match worker for that long on every
-crafted event, and field values like command lines are attacker-controlled.
-The wildcard matcher has the same shape at a smaller scale: a 1,000
-character literal against a 64 KiB value took 98 ms. The pipeline lags
-rather than drops, so the effect is delayed detection.
+Before the fix `TestLoadRuleRefusesARegexOverTheProgramCap` failed with
+"`(?:a?){1000}b` loaded as rule ...". It reads the rejection and never a
+clock.
 
-Proposed fix: at load, compile the pattern with `regexp/syntax` and reject
-a program over a fixed instruction count, and cap pattern length for
-wildcards. What a user would notice: some rules that load today would be
-rejected, and the SigmaHQ acceptance counts in
-`docs/corpus-acceptance.md` could change. The limit needs choosing against
-the corpus. A per-event time budget is not an option: it would make a
-verdict depend on the clock.
+Choosing the cap. Program size is `len(prog.Inst)` from `regexp/syntax`
+with the same parse flags, `Simplify` and `Compile` that `regexp.Compile`
+uses. Every `|re` value under `detection` was measured, with `(?i)`
+prefixed where the rule has `|i`:
+
+| Rule set | Files | Files with `re` | Patterns | Largest | Median |
+|---|---|---|---|---|---|
+| SigmaHQ corpus (`corpora`) | 4520 | 127 | 231 | 1003 (`.{1000,}`) | 29 |
+| Shipped `rules/` | 21 | 1 | 1 | 22 | 22 |
+| `cmd/signalman/testdata` | 6 | 1 | 1 | 13 | 13 |
+
+The next largest corpus patterns are 603 (`(.){200,}`, twice), 569
+(twice) and 404. The cap is 2000 instructions, twice the largest. It
+admits `.{1000,}`, which costs about half of what `(?:a?){1000}b` does,
+so the worst accepted pattern is still roughly half a second on a 64 KiB
+value. A tighter cap would reject a real SigmaHQ rule.
+
+The other factor. The normalizer drops an event with a string value over
+64 KiB (`MaxValueLen`, `ReasonValueTooLong`), so every value the pipeline
+matches is bounded and the cap bounds the product. `event.DecodeJSON`,
+used by `explain`, `noise` and fixtures, has no value limit; those read
+the analyst's own files.
+
+Fix. `b24bedf`, and `95b8038` for the line number. A pattern over the cap is
+a `modifier` load error with the rule id, the line of the field, the field
+name and the size, wrapping `match.ErrRegexTooLarge`. Other detection
+errors still report line 1. The same 1564 corpus rules and 21 shipped rules
+load before and after with the same `RuleSetV` (`7fcf74579d2c7eb7`,
+`2eb6db06023ae974`), compared as full lists of ids and rejection codes.
+The check runs at load, so a verdict still depends only on the event, the
+rule set and the taxonomy. The differential fuzzer lists the budget as a
+known divergence, since pySigma has none. What a user notices: a rule
+with a regex over 2000 instructions no longer loads.
+
+Left open. The wildcard matcher has the same shape at a smaller scale (a
+1,000 character literal against a 64 KiB value took 98 ms) and was
+deliberately not changed.
 
 ### N2. `/metrics` on every interface, unauthenticated (medium)
 
-`-metrics-addr` defaults to `:9464`, `:9465`, `:9467` and `:9466`. The
-endpoints expose rule ids, per-rule match counts, lag and Go runtime
-data, and any future `net/http` flaw is reachable from the network (F1 was
-one). The servers set `ReadHeaderTimeout` only. No pprof handler is
-registered.
+Impact. `-metrics-addr` defaulted to `:9464`, `:9465`, `:9467` and
+`:9466`, every interface. The endpoints expose rule ids, per-rule match
+counts, lag and Go runtime data with no authentication, and any future
+`net/http` flaw was reachable from the network (F1 was one). The servers
+set `ReadHeaderTimeout` only.
 
-Proposed fix: default to `127.0.0.1:<port>` and add `ReadTimeout`,
-`WriteTimeout` and `IdleTimeout`. What a user would notice: on Linux the
-compose Prometheus reaches the host through the Docker bridge, so scraping
-breaks unless `-metrics-addr` is set to the bridge address or `0.0.0.0`.
-The timeouts alone are safe to add.
+Evidence. Before the fix the four default-address tests failed with
+`default -metrics-addr ":9464"` (and the other three), and the timeout
+test with `read 0s, write 0s, idle 0s`. The old binaries were not probed
+from another host. After the fix `signalman-sink` with default flags
+listened on `127.0.0.1:9465`, answered 200 on loopback and refused a
+connection on the machine's LAN address.
+
+Fix. `e108fe3`. The defaults are `127.0.0.1:<port>`. The three binaries
+share `obs.MetricsServer`, which sets `ReadHeaderTimeout` 5s,
+`ReadTimeout` 10s, `WriteTimeout` 30s and `IdleTimeout` 2m, and serves
+`/metrics` only: no pprof, expvar or other handler is on the listener,
+and a test holds that. A non-loopback `-metrics-addr` still works and
+logs a warning.
+
+Scrape path. The compose Prometheus scrapes `host.docker.internal:<port>`,
+mapped to `host-gateway`. On Docker Desktop that reaches the host's
+loopback: with the stack up and the sink on its default address,
+`up{job="signalman-sink"}` was 1. On Linux Docker Engine `host-gateway`
+is the bridge gateway, which a loopback listener does not answer, so the
+README now says to pass `-metrics-addr` with the gateway address. That
+path was not tested; no Linux host was available. No Makefile target or
+script starts the binaries, so only README.md and the compose header
+changed. `deploy/prometheus` was not edited; the comment at the top of
+`prometheus.yml` still says the gateway mapping is enough on Linux.
+
+What a user notices: a Prometheus on another host, or in a container on
+Linux, gets connection refused until `-metrics-addr` is set.
+
+## Needs a human look
+
+N3, N4 and N6 are follow-ups: the owner deferred them, and each changes
+something a user would notice. N5 is an accepted risk.
 
 ### N3. Kafka and ClickHouse transport and credentials (medium)
 
@@ -417,10 +473,12 @@ library and PyYAML. No Go module needed an upgrade.
 
 - `make check` at `8b0caa4`: gofmt, tidy, vet, build, race tests (26
   packages) and staticcheck passed; `govulncheck` failed on GO-2026-6859.
-- `make check` on `security-review`: passes, run after every fix.
-- `make integration` on `security-review`: passes (26 packages), against
-  Redpanda and ClickHouse started from `deploy/docker-compose.yml` under a
-  separate compose project. Prometheus and Grafana were not started.
+- `make check` on `security-review`: passes, run after every fix,
+  including `b24bedf` and `e108fe3`.
+- `make integration` on `security-review` at `e108fe3`, before the line
+  number commit `95b8038`: passes (26 packages), against Redpanda and ClickHouse started from
+  `deploy/docker-compose.yml` under a separate compose project.
+  Prometheus was started for the N2 scrape check. Grafana was not.
 
 ## Not verified
 
@@ -429,5 +487,8 @@ library and PyYAML. No Go module needed an upgrade.
 - F6's fix was not run against Jira.
 - `make check-alerts` was not run: `promtool` is not installed and
   `deploy/prometheus` was not changed.
+- N2 on Linux Docker Engine: the `-metrics-addr` instruction in the README
+  was not run there.
+- N1 timings are single runs on one machine.
 - `ruff` is not installed; the Python lint ran as `uvx ruff@0.16.7 check
   scripts test/fuzz` and passed.
