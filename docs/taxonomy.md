@@ -80,8 +80,12 @@ no match criteria means.
 
 ## The wire names a Windows producer must use
 
-The match criteria read two fields, spelled `channel` and `event_id`. Rules
-write them `Channel` and `EventID`, so every Windows entry maps those two.
+The match criteria read `channel` and `event_id`, spelled that way. Rules
+write them `Channel` and `EventID`, so every entry added for Windows maps
+those two. The three original entries (`sysmon.yml`, `security.yml`,
+`network.yml`) do not, and no corpus rule on them reads either field.
+`registry_add` and `registry_delete` also test `EventType`, since Sysmon
+event 12 covers both, so a producer must send it.
 Every other field keeps the name the Windows event gives it, which for
 Sysmon and most channels is the name the rule writes.
 

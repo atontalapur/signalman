@@ -21,7 +21,7 @@ A rule now goes from YAML to a bound, evaluable tree, or to a rejection
 carrying a code, a reason, the rule id, and a line number. `config/taxonomy/`
 holds the logsource bindings. `cmd/corpusaccept` reports how much of
 the real SigmaHQ corpus loads: 2847 of 3760 live rules against a taxonomy
-of 61 Windows logsources, with three rules using Sigma features this engine
+of 61 logsources (Windows, plus the `antivirus` category), with three rules using Sigma features this engine
 cannot express and the rest rejected as unmapped logsources. Each entry is
 checked against SigmaHQ's own logsource config, and 458 of the loaded rules
 are run on SigmaHQ's real sample events. The numbers, the per-code
@@ -43,6 +43,8 @@ bitset and an Aho-Corasick literal prefilter, and evaluates the rest from a
 per-event predicate bitset with no allocation. Its verdicts are compared
 with v1's one by one and by per-partition digest; over the 1,236 accepted
 `rules`-tree rules and 30.6 million generated verdicts they are identical.
+That run predates the Windows taxonomy; the 2,405 rules it now accepts are
+digest-equal on the corpus replay, and the larger run has not been repeated.
 In process on an M1 Pro it is about 125 times faster than v1 on the
 benchmark event. `docs/evaluation.md` describes it and `docs/results.md`
 has the numbers.
