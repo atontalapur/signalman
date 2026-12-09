@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. Format follows
 Keep a Changelog; versions follow SemVer. `/ship` appends entries.
 
+## [Unreleased]
+
+### Added
+
+- The taxonomy covers Windows. `config/taxonomy/` goes from 3 logsources
+  to 61, and the frontend loads 2847 of the 3760 live SigmaHQ rules at
+  corpus `2e8fd89`, up from 1478. TaxonomyV is now `d3033188e63aaadc`
+  (was `33c005fb8a7c69be`), so every RuleSetV and verdict digest changes.
+- A match criterion may be a list, meaning any one of its members, for a
+  logsource that spans several channels or event ids.
+- Every Windows entry is compared with SigmaHQ's `tests/thor.yml`, and
+  every loaded rule that has a SigmaHQ regression sample is run on its
+  real events through the normalizer, v1, and pySigma (458 rules).
+
+### Changed
+
+- 913 rules are still rejected, each with a code, rule id, and line: 3 use
+  a modifier the engine cannot express, and 910 are on logsources left
+  unbound because nothing in the pinned corpus can verify a binding for
+  them. `docs/corpus-acceptance.md` lists each with its reason.
+
 ## [0.20.0] - 2026-11-08
 
 ### Added

@@ -77,7 +77,48 @@ turns out to have been missing.
 The zero `LogSourceMatcher` admits every event, which is what an entry with
 no match criteria means.
 
+## The wire names a Windows producer must use
+
+The match criteria read two fields, spelled `channel` and `event_id`. Rules
+write them `Channel` and `EventID`, so every Windows entry maps those two.
+Every other field keeps the name the Windows event gives it, which for
+Sysmon and most channels is the name the rule writes.
+
+Windows Defender is the exception: its event data is named with spaces
+(`New Value`, `Threat Name`, `Process Name`), and rules write `NewValue`,
+`ThreatName`, `ProcessName`. `windows-windefend.yml` and `antivirus.yml`
+carry those renames. Three Defender fields that two rules read (`Value`,
+`Feature_Name`, `Reason`) have no sample event in the corpus, so their
+event-side spelling is unconfirmed and they are left as written.
+
+The normalizer folds field-name case onto the taxonomy's spelling, so two
+taxonomy names may not differ only in case. Where two channels do
+(`payload` and `Payload`, `processPath` and `ProcessPath`), the entry maps
+the rule's spelling to the one the normalizer produces.
+
+## How an entry is checked
+
+An entry that asserts a channel or an event id nobody checked binds rules
+to the wrong events and reports nothing. Three tests stand in the way:
+
+- `TestShippedTaxonomyAgreesWithSigmaHQ` compares every Windows entry's
+  channels and event ids with `tests/thor.yml` in the pinned corpus, the
+  config SigmaHQ's own regression runner binds logsources with.
+- `TestCorpusRegressionEvents` (`test/fuzz`) takes each loaded rule that
+  has a sample in SigmaHQ's `regression_data`, sends the real event through
+  the normalizer and v1, and requires the match count SigmaHQ expects. It
+  also requires pySigma to give the same verdict on every event. Nothing
+  stamps the match criteria on the event, so a wrong channel, a wrong event
+  id, or a wrong rename fails here. This is how the Defender renames were
+  found.
+- `TestShippedTaxonomyFieldNamesDoNotCollideOnCase` and
+  `TestCorpusRuleFieldsSurviveTheNormalizer` guard the case folding.
+
+A logsource with no binding in `tests/thor.yml` is not added. The list is
+in `docs/corpus-acceptance.md`.
+
 ## Where this is enforced
 
 - `internal/sigma/taxonomy.go` — loading, hashing, resolution, matcher build
-- `internal/sigma/testdata/taxonomy/` — fixtures, mirrored in `config/taxonomy/`
+- `internal/sigma/testdata/taxonomy/` — the three-entry fixture the loader tests use
+- `internal/sigma/shipped_taxonomy_test.go` — the checks on `config/taxonomy/`

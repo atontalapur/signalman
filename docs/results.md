@@ -131,6 +131,21 @@ commentary in `docs/corpus-acceptance.md`.
 Nearly every rejection is `no-taxonomy`: `config/taxonomy/` maps three
 logsources, and mapping more is configuration, not engine work.
 
+Run of 2026-12-08, same corpus commit, taxonomy `d3033188e63aaadc` with 61
+Windows logsources.
+
+| Figure | Value |
+|---|---|
+| Accepted in the `rules` tree | 2,405 of 3,144 (76.5%) |
+| Accepted across live trees | 2,847 of 3,760 (75.7%) |
+| Live rules the engine cannot express | 3 |
+| Rules left on an unbound logsource | 910, listed in `docs/corpus-acceptance.md` |
+| Loaded rules run on SigmaHQ's real sample events | 458, all at the expected match count |
+| v1 and v2 digests over the `rules` tree | equal on 4 of 4 partitions: 2,405 rules, 2,408 events, 5,791,240 verdicts |
+
+The benchmark and load figures below were measured on the 1,236-rule set
+and have not been rerun.
+
 ## v1 evaluator baseline
 
 Apple M1 Pro, `go test -bench . -benchtime 3s ./internal/engine/v1/`, one

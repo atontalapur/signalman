@@ -20,10 +20,13 @@ subpackage.
 A rule now goes from YAML to a bound, evaluable tree, or to a rejection
 carrying a code, a reason, the rule id, and a line number. `config/taxonomy/`
 holds the logsource bindings. `cmd/corpusaccept` reports how much of
-the real SigmaHQ corpus loads: 1478 of 3760 live rules against a
-three-logsource taxonomy, with three rules using Sigma features this engine
-cannot express and the rest rejected as unmapped logsources. The numbers and
-the per-code commentary are in `docs/corpus-acceptance.md`.
+the real SigmaHQ corpus loads: 2847 of 3760 live rules against a taxonomy
+of 61 Windows logsources, with three rules using Sigma features this engine
+cannot express and the rest rejected as unmapped logsources. Each entry is
+checked against SigmaHQ's own logsource config, and 458 of the loaded rules
+are run on SigmaHQ's real sample events. The numbers, the per-code
+commentary, and the list of logsources left unbound are in
+`docs/corpus-acceptance.md`.
 
 Loading is not matching, so `test/fuzz` compares the frontend against
 pySigma: rules are converted to SQLite queries by
@@ -195,7 +198,7 @@ detector.
 
 | Plan | What it delivers | State |
 |---|---|---|
-| A. Sigma frontend | event model, lexer, parser, AST, modifiers, taxonomy, rule loader, pySigma differential fuzzer | done: frontend loads 1478 of 3760 corpus rules with coded rejections; differential fuzzer green, gate passed |
+| A. Sigma frontend | event model, lexer, parser, AST, modifiers, taxonomy, rule loader, pySigma differential fuzzer | done: frontend loads 2847 of 3760 corpus rules with coded rejections; differential fuzzer green, gate passed |
 | B. Reference evaluator and CLI | `internal/engine/v1`, verdict digest, `signalman test` and `explain` | done: twenty rules pass their fixtures; shuffle property green, gate passed |
 | C. Pipeline | Redpanda ingest, normalizer, bounded stages, drop ledger, invariant audit job | done: one-hour soak on Redpanda, 3.72M events, audit green throughout, gate passed |
 | D. Sink and SQL backend | ClickHouse alert schema, AST to SQL compiler, retro-hunt | done: SQL compiler, alert and events sinks, `signalman hunt`; the hunt over `rules/` equals a v1 replay on a real ClickHouse, gate passed |
