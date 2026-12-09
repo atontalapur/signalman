@@ -1,0 +1,21 @@
+logsource:
+  product: windows
+  category: image_load
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 7
+fields:
+  EventID: event_id
+  Channel: channel
+  ImageLoaded: ImageLoaded
+  Image: Image
+  Signed: Signed
+  SignatureStatus: SignatureStatus
+  OriginalFileName: OriginalFileName
+  Description: Description
+  CommandLine: CommandLine
+  Signature: Signature
+  Product: Product
+  Hashes: Hashes
+  Company: Company
+  FileVersion: FileVersion
