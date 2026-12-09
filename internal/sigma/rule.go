@@ -160,6 +160,8 @@ func LoadRuleBytes(path string, src []byte, tax *Taxonomy) (*Rule, *LoadError) {
 	// A list of conditions is an OR over the parsed arms. Each arm is
 	// parsed, expanded, and bound on its own.
 	arms := make([]ast.Node, 0, len(conds))
+	sizes := selectionSizes(sels)
+	bound := 0
 	for _, c := range conds {
 		parsed, err := ParseCondition(c)
 		if err != nil {
@@ -168,6 +170,12 @@ func LoadRuleBytes(path string, src []byte, tax *Taxonomy) (*Rule, *LoadError) {
 				code = CodeAggregation
 			}
 			return nil, fail(code, err.Error(), condLine)
+		}
+		// Checked on the parsed arm, before Expand and bind build anything.
+		if bound += boundSize(parsed, names, sizes, map[string]int{}); bound > maxBoundBytes {
+			return nil, fail(CodeCondition, fmt.Sprintf(
+				"the condition binds to at least %d bytes of predicates, over the limit of %d; it names its selections too many times",
+				bound, maxBoundBytes), condLine)
 		}
 		expanded, err := Expand(parsed, names)
 		if err != nil {
@@ -214,8 +222,7 @@ func LoadRuleBytes(path string, src []byte, tax *Taxonomy) (*Rule, *LoadError) {
 		return nil, fail(CodeNoTaxonomy, fmt.Sprintf("no taxonomy entry for %s", ls), 1)
 	}
 
-	bound := bind(cond, sels)
-	renamed, fields, err := rename(bound, entry.Fields)
+	renamed, fields, err := rename(bind(cond, sels), entry.Fields)
 	if err != nil {
 		return nil, fail(CodeDetection, err.Error(), keyLine(src, "detection:"))
 	}
@@ -316,6 +323,64 @@ func conditionStrings(det map[string]any) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("condition is %T, want a string or a list of strings", raw)
 	}
+}
+
+// maxBoundBytes caps a rule's bound condition, measured as the canonical
+// form of every selection it substitutes. A condition may name a selection
+// any number of times and a quantifier names many at once, so without a cap
+// the bound tree is the product of the condition and the detection block: a
+// rule of a few kilobytes can bind to gigabytes and take the loader down
+// with it. The largest bound condition in the SigmaHQ corpus is about
+// 80 KiB, so nothing real is near the limit.
+const maxBoundBytes = 8 << 20
+
+// selectionSizes is the canonical size of each selection's subtree.
+func selectionSizes(sels map[string]ast.Node) map[string]int {
+	sizes := make(map[string]int, len(sels))
+	for name, n := range sels {
+		sizes[name] = len(ast.Canonical(n))
+	}
+	return sizes
+}
+
+// boundSize is the size a parsed condition will have once Expand and bind
+// replace each identifier and quantifier with its selections, computed from
+// the selection sizes without building anything. A quantifier's total is
+// kept in quants by pattern, so a condition that repeats one costs a scan
+// of names once. An undefined name counts nothing; Expand reports it.
+func boundSize(n ast.Node, names []string, sizes, quants map[string]int) int {
+	switch n := n.(type) {
+	case *ast.And:
+		return boundSizeAll(n.Children, names, sizes, quants)
+	case *ast.Or:
+		return boundSizeAll(n.Children, names, sizes, quants)
+	case *ast.Not:
+		return boundSize(n.Child, names, sizes, quants)
+	case *ast.Ident:
+		return sizes[n.Name]
+	case *ast.Quant:
+		// A selection name is never empty, so "" is free to key "them".
+		if total, ok := quants[n.Pattern]; ok {
+			return total
+		}
+		total := 0
+		for _, name := range names {
+			if n.Them || matchSelectionGlob(n.Pattern, name) {
+				total += sizes[name]
+			}
+		}
+		quants[n.Pattern] = total
+		return total
+	}
+	return 0
+}
+
+func boundSizeAll(kids []ast.Node, names []string, sizes, quants map[string]int) int {
+	total := 0
+	for _, k := range kids {
+		total += boundSize(k, names, sizes, quants)
+	}
+	return total
 }
 
 // bind substitutes each selection's compiled subtree for its identifier.
