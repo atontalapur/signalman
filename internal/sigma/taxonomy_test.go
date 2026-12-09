@@ -261,11 +261,13 @@ func TestTaxonomyMatchListIsAnyOf(t *testing.T) {
 
 func TestTaxonomyRejectsABadMatchList(t *testing.T) {
 	for name, list := range map[string]string{
-		"empty":     "[]",
-		"nested":    "[[1, 2], 3]",
-		"mapping":   "[{a: 1}]",
-		"duplicate": "[12, 12]",
-		"null":      "[12, null]",
+		"empty":                      "[]",
+		"nested":                     "[[1, 2], 3]",
+		"mapping":                    "[{a: 1}]",
+		"duplicate":                  "[12, 12]",
+		"null":                       "[12, null]",
+		"same value in another case": "[Security, security]",
+		"blank scalar":               "",
 	} {
 		dir := t.TempDir()
 		body := "logsource:\n  product: windows\n  category: registry_event\nmatch:\n  event_id: " + list + "\nfields: {}\n"
@@ -275,5 +277,51 @@ func TestTaxonomyRejectsABadMatchList(t *testing.T) {
 		if _, err := LoadTaxonomy(dir); err == nil {
 			t.Errorf("%s list %s must be a load error", name, list)
 		}
+	}
+}
+
+// The normalizer renames an incoming field to the taxonomy's spelling
+// ignoring case, so two names that differ only in case cannot both be read.
+// The loader refuses them, naming both files, instead of leaving it to
+// whichever sorts first.
+func TestTaxonomyRejectsNamesThatDifferOnlyInCase(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"a.yml": "logsource:\n  product: windows\n  category: a\nmatch:\n  channel: A\nfields:\n  Type: Type\n",
+		"b.yml": "logsource:\n  product: linux\n  service: b\nmatch:\n  channel: B\nfields:\n  type: type\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := LoadTaxonomy(dir)
+	if err == nil {
+		t.Fatal("Type and type must be a load error")
+	}
+	for _, want := range []string{"a.yml", "b.yml", "Type", "type"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name %s", err, want)
+		}
+	}
+}
+
+// A rule field no entry maps keeps the rule's spelling. If that spelling
+// differs only in case from a taxonomy name, the normalizer has already
+// renamed the event's field, and the rule would load and never match.
+func TestLoadRuleRejectsAFieldTheNormalizerRespells(t *testing.T) {
+	tax := loadTax(t)
+	src := []byte("title: t\nid: 6f1f3e2a-0f0b-4a52-9d57-3f1c2b7a9e11\nlevel: low\n" +
+		"logsource:\n  product: windows\n  category: process_creation\n" +
+		"detection:\n  sel:\n    commandline|contains: x\n  condition: sel\n")
+	_, lerr := LoadRuleBytes("r.yml", src, tax)
+	if lerr == nil {
+		t.Fatal("a rule reading commandline must be rejected: the event field is CommandLine")
+	}
+	if lerr.Code != CodeFieldCase || lerr.RuleID == "" || lerr.Line == 0 {
+		t.Fatalf("rejection = %+v, want code %s with rule id and line", lerr, CodeFieldCase)
+	}
+	if !strings.Contains(lerr.Reason, "commandline") || !strings.Contains(lerr.Reason, "CommandLine") {
+		t.Errorf("reason %q must name both spellings", lerr.Reason)
 	}
 }

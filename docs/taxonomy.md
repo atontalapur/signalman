@@ -26,7 +26,8 @@ fields:
   A criterion may be a list, which means any one of its members:
   `event_id: [12, 13, 14]` for `registry_event`, or two channels for
   `ps_script`. It is the same OR a list of values is in a detection. An
-  empty list, a repeated member, or a null member is a load error.
+  empty list, a member repeated in any case, or a null member is a load
+  error.
 - `fields` maps the rule's abstract field name to the event's field name.
   Sysmon calls it `Image`; the Security channel calls the same thing
   `NewProcessName`.
@@ -95,6 +96,27 @@ The normalizer folds field-name case onto the taxonomy's spelling, so two
 taxonomy names may not differ only in case. Where two channels do
 (`payload` and `Payload`, `processPath` and `ProcessPath`), the entry maps
 the rule's spelling to the one the normalizer produces.
+
+## What the case folding costs
+
+The fold is global: it applies to every event, whatever its logsource, and
+the taxonomy now names about 200 fields. Three consequences follow.
+
+- The loader refuses a taxonomy in which two names differ only in case, and
+  names both files.
+- A rule field that no entry maps keeps the rule's spelling. If that
+  spelling differs only in case from a taxonomy name (`payload` on a
+  logsource that does not map it, when another entry names `Payload`), no
+  event carries it. The rule is rejected at load with code `field-case`
+  instead of loading and never matching. Fix the spelling or add the mapping.
+- An event that carries two keys differing only in case, one of them a
+  taxonomy name (`Name` and `name`), becomes one `duplicate-field` drop in
+  the ledger. Before the Windows entries this applied to about 14 names.
+  Fields of non-Windows sources are respelled the same way (`type` arrives
+  as `Type`), which a future entry for those sources has to map.
+
+A match criterion with no value is also a load error. It would otherwise
+bind the entry to every event that lacks the field.
 
 ## How an entry is checked
 

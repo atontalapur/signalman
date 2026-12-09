@@ -199,6 +199,14 @@ closed wholesale here, because a taxonomy entry asserting a mapping nobody
 verified would bind rules to the wrong fields and match silently wrong
 things. That is worse than a loud rejection. See `docs/taxonomy.md`.
 
+### `field-case` — 0 rules, a guard
+
+Added with the Windows taxonomy. A rule that reads a field under a spelling
+differing only in case from a taxonomy name would load and never match,
+because the normalizer renames the event's field (`docs/taxonomy.md`). No
+rule in the pinned corpus does this; the code exists for hand-written rules
+and for corpus updates.
+
 ### `aggregation` — 54 rules, intended and permanent
 
 The condition uses `|`, so the rule needs state across events: `count() > 5

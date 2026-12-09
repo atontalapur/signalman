@@ -68,6 +68,13 @@ generated field cannot push the event out of the logsource its rule
 declares. A logsource mismatch is a correct `false` verdict in Signalman and
 an unrepresentable state in the oracle.
 
+### A field the normalizer respells
+
+Signalman rejects a rule that reads a field under a spelling differing only
+in case from a taxonomy name (`field-case`): the normalizer has renamed the
+event's field to the taxonomy's spelling, so the rule could never match.
+pySigma has no normalizer and no taxonomy, and converts the rule.
+
 ### A rule with no id
 
 Signalman requires an `id`; pySigma does not. Verdicts are keyed on the rule

@@ -17,6 +17,11 @@ Keep a Changelog; versions follow SemVer. `/ship` appends entries.
   every loaded rule that has a SigmaHQ regression sample is run on its
   real events through the normalizer, v1, and pySigma (458 rules).
 
+- The taxonomy loader refuses a match criterion with no value, a list
+  member repeated in another case, and two field names that differ only in
+  case. A rule reading a field under a spelling the normalizer never
+  produces is rejected with the new code `field-case` (0 corpus rules).
+
 ### Changed
 
 - 913 rules are still rejected, each with a code, rule id, and line: 3 use
