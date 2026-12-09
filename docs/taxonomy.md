@@ -128,7 +128,8 @@ to the wrong events and reports nothing. Three tests stand in the way:
   config SigmaHQ's own regression runner binds logsources with.
 - `TestCorpusRegressionEvents` (`test/fuzz`) takes each loaded rule that
   has a sample in SigmaHQ's `regression_data`, sends the real event through
-  the normalizer and v1, and requires the match count SigmaHQ expects. It
+  the normalizer and v1, and requires exactly the match count SigmaHQ
+  states (or at least one match where it states none). It
   also requires pySigma to give the same verdict on every event. Nothing
   stamps the match criteria on the event, so a wrong channel, a wrong event
   id, or a wrong rename fails here. This is how the Defender renames were

@@ -320,8 +320,9 @@ a match, which is the verdict Signalman gives.
 
 The generative fuzzer writes only string rule values, so it cannot reach
 this. `TestCorpusRegressionEvents` can, and counts such a case as a gap
-when the rule's bound tree holds a boolean value (`readsBool`), keyed on
-the value kind, not on text. Signalman's verdict is still held to
+when the rule's bound tree holds a boolean value (`readsBool`) and the rule
+is listed by id in `boolGapRules`. A rule is added to that list by hand,
+so a new disagreement is not excused only because a boolean is present. Signalman's verdict is still held to
 SigmaHQ's expected match count.
 
 ## The bridge cannot express the case

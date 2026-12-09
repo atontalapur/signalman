@@ -195,6 +195,14 @@ func wireEvent(t *testing.T, n *pipe.Normalizer, f Fields) *event.Event {
 	return it.Event
 }
 
+// boolGapRules are the rules whose disagreement with the oracle is the
+// boolean gap in KNOWN_DIVERGENCES.md. A rule joins this list by hand, after
+// its sample has been read, so a new disagreement is never excused only
+// because the rule holds a boolean somewhere.
+var boolGapRules = map[string]bool{
+	"e54279c7-4910-4e2c-902c-c56a25b549f6": true,
+}
+
 // readsBool reports whether the rule compares a field with a YAML boolean.
 // The oracle cannot answer those: see KNOWN_DIVERGENCES.md.
 func readsBool(n ast.Node) bool {
@@ -360,7 +368,7 @@ func TestCorpusRegressionEvents(t *testing.T) {
 					tl.refused++
 				case got == want:
 					tl.compared++
-				case readsBool(r.Cond):
+				case readsBool(r.Cond) && boolGapRules[strings.ToLower(info.Rules[0].ID)]:
 					// KNOWN_DIVERGENCES.md: the oracle compares a YAML
 					// boolean as the integer 1 against a TEXT column.
 					tl.gap++
@@ -373,14 +381,18 @@ func TestCorpusRegressionEvents(t *testing.T) {
 					t.Errorf("%s event %d of %s: signalman=%v pysigma=%v", rulePath, i, sample, got, want)
 				}
 			}
-			need := 1
-			if test.MatchCount != nil {
-				need = *test.MatchCount
-			}
+			// SigmaHQ states a count for most samples, and then it is exact:
+			// a rule that matches more of the sample than SigmaHQ says is as
+			// wrong as one that matches less. A sample with no count only
+			// promises that the rule fires on it.
 			tl.matched += matched
-			if matched < need {
-				t.Errorf("%s: matched %d of %d events in %s, SigmaHQ expects %d",
-					rulePath, matched, len(objs), sample, need)
+			switch {
+			case test.MatchCount != nil && matched != *test.MatchCount:
+				t.Errorf("%s: matched %d of %d events in %s, SigmaHQ expects exactly %d",
+					rulePath, matched, len(objs), sample, *test.MatchCount)
+			case test.MatchCount == nil && matched == 0:
+				t.Errorf("%s: matched none of %d events in %s, SigmaHQ expects a match",
+					rulePath, len(objs), sample)
 			}
 		}
 	}

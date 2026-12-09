@@ -3,6 +3,7 @@ package sigma
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -144,7 +145,7 @@ func TestShippedTaxonomyAgreesWithSigmaHQ(t *testing.T) {
 				t.Fatalf("thor %s: %v", ls.Category, err)
 			}
 			s, _ := val.Text()
-			if !containsString(ids[ls.Category], s) {
+			if !slices.Contains(ids[ls.Category], s) {
 				ids[ls.Category] = append(ids[ls.Category], s)
 			}
 		}
@@ -195,13 +196,10 @@ func TestShippedTaxonomyAgreesWithSigmaHQ(t *testing.T) {
 	t.Logf("%d Windows entries agree with SigmaHQ's THOR config", checked)
 }
 
-func containsString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
+// extraCriteria is what a category tests besides the channel and event id.
+var extraCriteria = map[string]map[string][]string{
+	"registry_add":    {"EventType": {"CreateKey"}},
+	"registry_delete": {"EventType": {"DeleteKey", "DeleteValue"}},
 }
 
 // TestShippedTaxonomyBindings pins what each added logsource binds to. The
@@ -350,6 +348,23 @@ func TestShippedTaxonomyBindings(t *testing.T) {
 		}
 		if strings.Join(gotIDs, "|") != strings.Join(c.eventID, "|") {
 			t.Errorf("%s: event_id %q, want %q", c.ls, gotIDs, c.eventID)
+		}
+		// Any criterion besides the channel and the event id is pinned too:
+		// without EventType, registry_add and registry_delete would each
+		// take every Sysmon 12 event.
+		want := extraCriteria[c.ls.Category]
+		for k, v := range e.Match {
+			if k == "channel" || k == "event_id" {
+				continue
+			}
+			if got := matchTexts(v); strings.Join(got, "|") != strings.Join(want[k], "|") {
+				t.Errorf("%s: criterion %s is %q, want %q", c.ls, k, got, want[k])
+			}
+		}
+		for k := range want {
+			if _, ok := e.Match[k]; !ok {
+				t.Errorf("%s: criterion %s is missing", c.ls, k)
+			}
 		}
 		for from, to := range c.renames {
 			if e.Fields[from] != to {
