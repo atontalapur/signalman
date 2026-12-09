@@ -179,6 +179,7 @@ func containsString(list []string, s string) bool {
 // where the corpus is absent.
 func TestShippedTaxonomyBindings(t *testing.T) {
 	const sysmon = "Microsoft-Windows-Sysmon/Operational"
+	powershell := []string{"Microsoft-Windows-PowerShell/Operational", "PowerShellCore/Operational"}
 	cases := []struct {
 		ls      LogSource
 		channel []string
@@ -189,6 +190,8 @@ func TestShippedTaxonomyBindings(t *testing.T) {
 			map[string]string{"EventID": "event_id", "Channel": "channel", "TargetObject": "TargetObject"}},
 		{LogSource{Product: "windows", Category: "file_event"}, []string{sysmon}, []string{"11"},
 			map[string]string{"EventID": "event_id", "Channel": "channel", "TargetFilename": "TargetFilename"}},
+		{LogSource{Product: "windows", Category: "ps_script"}, powershell, []string{"4104"},
+			map[string]string{"EventID": "event_id", "Channel": "channel", "ScriptBlockText": "ScriptBlockText"}},
 	}
 	tax := shippedTax(t)
 	for _, c := range cases {
