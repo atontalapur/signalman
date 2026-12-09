@@ -1,0 +1,16 @@
+logsource:
+  product: windows
+  category: process_access
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 10
+fields:
+  EventID: event_id
+  Channel: channel
+  SourceImage: SourceImage
+  GrantedAccess: GrantedAccess
+  TargetImage: TargetImage
+  CallTrace: CallTrace
+  SourceUser: SourceUser
+  Provider_Name: Provider_Name
+  SourceCommandLine: SourceCommandLine
