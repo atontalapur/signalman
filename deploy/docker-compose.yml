@@ -7,7 +7,9 @@
 # localhost:8123 (HTTP) and localhost:9000 (native), Prometheus at
 # localhost:9090, Grafana at localhost:3000. Prometheus scrapes signalmand
 # on the host at :9464 and signalman-sink at :9465. Images are pinned; bump
-# them deliberately.
+# them deliberately. The binaries bind /metrics to loopback by default,
+# which Docker Desktop's host.docker.internal reaches; on Linux Docker
+# Engine start them with -metrics-addr on the bridge gateway (README.md).
 #
 # Every port is published on 127.0.0.1 only. The stack is for one machine:
 # ClickHouse takes the password below, Redpanda and Prometheus take none, and

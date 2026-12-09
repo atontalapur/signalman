@@ -51,7 +51,6 @@ import (
 	"github.com/atontalapur/signalman/internal/sigma"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // Set by GoReleaser.
@@ -104,7 +103,7 @@ func parseFlags(args []string) (flags, error) {
 	fs.IntVar(&f.queue, "queue", 1024, "capacity of each stage channel")
 	fs.IntVar(&f.inflight, "inflight", 4, "polled batches allowed to wait for the sink")
 	fs.IntVar(&f.maxPoll, "max-poll", 500, "records per poll, which is the batch size")
-	fs.StringVar(&f.metricsAddr, "metrics-addr", ":9464", "address serving /metrics")
+	fs.StringVar(&f.metricsAddr, "metrics-addr", "127.0.0.1:9464", "address serving /metrics, which has no authentication")
 	fs.BoolVar(&f.createTopics, "create-topics", false, "create missing pipeline topics at startup")
 	fs.IntVar(&f.partitions, "partitions", 8, "partitions per topic for -create-topics")
 	fs.DurationVar(&f.auditInterval, "audit-interval", 10*time.Second, "how often the invariant 1 audit runs; 0 disables it")
@@ -209,7 +208,10 @@ func run(f flags, log *slog.Logger) error {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	m := obs.New(reg)
-	srv := &http.Server{Addr: f.metricsAddr, Handler: metricsMux(reg), ReadHeaderTimeout: 5 * time.Second}
+	srv := obs.MetricsServer(f.metricsAddr, reg)
+	if !obs.LoopbackAddr(f.metricsAddr) {
+		log.Warn("/metrics has no authentication and is not bound to loopback", "addr", f.metricsAddr)
+	}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("metrics server", "err", err)
@@ -271,12 +273,6 @@ func run(f flags, log *slog.Logger) error {
 	}
 	log.Info("signalmand started", "version", version, "commit", commit, "brokers", f.brokers, "group", f.group, "serve", f.serve, "shadow", f.shadow)
 	return p.Run(ctx)
-}
-
-func metricsMux(reg *prometheus.Registry) *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	return mux
 }
 
 func reloadOnHUP(ctx context.Context, f flags, tax *sigma.Taxonomy, slot *pipe.Slot, log *slog.Logger) {

@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/atontalapur/signalman/internal/obs"
+)
 
 func TestFlagsHaveBoundedDefaults(t *testing.T) {
 	f, err := parseFlags(nil)
@@ -25,5 +29,17 @@ func TestPrimaryFlag(t *testing.T) {
 	}
 	if _, err := parseFlags([]string{"-primary", "v3"}); err == nil {
 		t.Fatal("-primary v3 accepted")
+	}
+}
+
+// /metrics has no authentication, so the default bind is the loopback
+// interface. Any other interface is an explicit -metrics-addr.
+func TestMetricsAddrDefaultsToLoopback(t *testing.T) {
+	f, err := parseFlags(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.metricsAddr != "127.0.0.1:9466" || !obs.LoopbackAddr(f.metricsAddr) {
+		t.Fatalf("default -metrics-addr %q, want 127.0.0.1:9466", f.metricsAddr)
 	}
 }

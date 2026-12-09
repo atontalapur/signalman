@@ -32,7 +32,6 @@ import (
 	"github.com/atontalapur/signalman/internal/pipe/chsink"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // Set by GoReleaser.
@@ -65,7 +64,7 @@ func parseFlags(args []string) (flags, error) {
 	fs.IntVar(&f.batchRows, "batch-rows", 5000, "insert once this many rows are buffered")
 	fs.DurationVar(&f.flushInterval, "flush-interval", time.Second, "insert a partial batch this long after its first row")
 	fs.IntVar(&f.maxPoll, "max-poll", 500, "records per poll")
-	fs.StringVar(&f.metricsAddr, "metrics-addr", "", "address serving /metrics (default :9465, or :9467 for -lane events)")
+	fs.StringVar(&f.metricsAddr, "metrics-addr", "", "address serving /metrics, which has no authentication (default 127.0.0.1:9465, or 127.0.0.1:9467 for -lane events)")
 	if err := fs.Parse(args); err != nil {
 		return f, err
 	}
@@ -96,10 +95,10 @@ func parseFlags(args []string) (flags, error) {
 }
 
 // laneDefaults are the per-lane defaults. signalmand serves :9464 and the
-// differ :9466.
+// differ :9466. /metrics has no authentication, so the bind is loopback.
 var laneDefaults = map[string]struct{ group, table, metricsAddr, clientID string }{
-	"alerts": {"signalman-sink", "alerts", ":9465", "signalman-sink"},
-	"events": {"signalman-events", "events", ":9467", "signalman-sink-events"},
+	"alerts": {"signalman-sink", "alerts", "127.0.0.1:9465", "signalman-sink"},
+	"events": {"signalman-events", "events", "127.0.0.1:9467", "signalman-sink-events"},
 }
 
 func main() {
@@ -125,9 +124,10 @@ func run(f flags, log *slog.Logger) error {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	m := obs.New(reg)
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	srv := &http.Server{Addr: f.metricsAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	srv := obs.MetricsServer(f.metricsAddr, reg)
+	if !obs.LoopbackAddr(f.metricsAddr) {
+		log.Warn("/metrics has no authentication and is not bound to loopback", "addr", f.metricsAddr)
+	}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("metrics server", "err", err)

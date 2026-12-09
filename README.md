@@ -306,7 +306,7 @@ that needs them.
   locally and fail when `CI=true`.
 - Run the daemon against the compose stack:
   `go run ./cmd/signalmand -rules <dir> -taxonomy config/taxonomy`. It
-  serves `/metrics` on `:9464`, reloads rules on `SIGHUP`, and by default
+  serves `/metrics` on `127.0.0.1:9464`, reloads rules on `SIGHUP`, and by default
   refuses a rule directory with any rejection (`-strict=false` loads what it
   can). Worker pools, queue size, in-flight batches, and batch size are flags
   with fixed defaults, not derived from the machine. The canary runs every
@@ -314,10 +314,18 @@ that needs them.
   `signalman-canary` rule in the rule directory. Prometheus
   (`localhost:9090`) scrapes it from the compose stack, and Grafana
   (`localhost:3000`) shows the dashboard.
+- `/metrics` has no authentication, so `signalmand`, `signalman-sink`, and
+  `differ` bind it to loopback by default and log a warning on any other
+  `-metrics-addr`. The compose Prometheus scrapes `host.docker.internal`.
+  Docker Desktop forwards that to the host's loopback, so the defaults
+  work. On Linux Docker Engine it is the bridge gateway, which loopback
+  does not answer: pass the gateway address to each binary, for example
+  `-metrics-addr "$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}'):9464"`,
+  with each binary's own port (9464, 9465, 9467, 9466).
 - Run the alert sink alongside it: `go run ./cmd/signalman-sink`. It
   reads `alerts` as group `signalman-sink`, inserts into ClickHouse
   (`-clickhouse` DSN, defaulting to the compose stack), and serves
-  `/metrics` on `:9465`, which Prometheus scrapes. The table is created when the ClickHouse volume is
+  `/metrics` on `127.0.0.1:9465`, which Prometheus scrapes. The table is created when the ClickHouse volume is
   first initialized. On an existing volume, run new DDL such as
   `deploy/clickhouse/002_alerts_engine.sql` by hand; `docker compose down -v`
   also applies it but wipes every compose volume: stored alerts and events,
@@ -332,7 +340,7 @@ that needs them.
   group `signalman-events`, writes the `events` table
   (`deploy/clickhouse/003_events.sql`; on an existing volume apply it by
   hand like 002), dead-letters to `events.dead`, and serves `/metrics` on
-  `:9467`. Then `go run ./cmd/signalman hunt --from <RFC 3339> --to <RFC 3339> rules/`.
+  `127.0.0.1:9467`. Then `go run ./cmd/signalman hunt --from <RFC 3339> --to <RFC 3339> rules/`.
 - `make check-alerts` validates the Prometheus config and alert rules and runs
   their promtool unit tests. It needs `promtool` on PATH (from the Prometheus
   release archive) and says so when it is missing; with `CI=true` a missing
@@ -341,7 +349,7 @@ that needs them.
   runs it.
 - Shadow mode: add `-shadow` to `signalmand`, then run
   `go run ./cmd/differ` against the same brokers. The differ serves
-  `/metrics` on `:9466`; `signalman_divergences_counted_total` is the number
+  `/metrics` on `127.0.0.1:9466`; `signalman_divergences_counted_total` is the number
   the gates watch. `-rollout <file>` (one integer, 0 to 100) sets the share
   of rules v2 serves; the file is reread every `-rollout-poll` (5s) and on
   `SIGHUP`.

@@ -100,7 +100,7 @@ func TestDashboardShowsEveryCoreMetric(t *testing.T) {
 }
 
 // Each binary serves its own /metrics: signalmand on :9464, signalman-sink
-// on :9465 (their -metrics-addr defaults). A process Prometheus does not
+// on :9465 (the ports of their loopback -metrics-addr defaults). A process Prometheus does not
 // scrape has no alerts at all, and its absent() rule fires forever, which
 // reads as a page about the process, not the config.
 func TestPrometheusScrapesEveryBinary(t *testing.T) {
