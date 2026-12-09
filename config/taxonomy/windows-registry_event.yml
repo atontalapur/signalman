@@ -1,0 +1,17 @@
+logsource:
+  product: windows
+  category: registry_event
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id:
+    - 12
+    - 13
+    - 14
+fields:
+  EventID: event_id
+  Channel: channel
+  TargetObject: TargetObject
+  Details: Details
+  Image: Image
+  EventType: EventType
+  NewName: NewName
