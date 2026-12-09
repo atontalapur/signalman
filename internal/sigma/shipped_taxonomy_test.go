@@ -1,0 +1,214 @@
+package sigma
+
+import (
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/atontalapur/signalman/internal/event"
+)
+
+const shippedTaxonomy = "../../config/taxonomy"
+
+func shippedTax(t *testing.T) *Taxonomy {
+	t.Helper()
+	tax, err := LoadTaxonomy(shippedTaxonomy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tax
+}
+
+// matchTexts is an entry's criterion as sorted strings: one for a scalar,
+// one per member for a list.
+func matchTexts(v event.Value) []string {
+	vals := []event.Value{v}
+	if v.Kind == event.KindList {
+		vals = v.L
+	}
+	out := make([]string, 0, len(vals))
+	for _, x := range vals {
+		s, _ := x.Text()
+		out = append(out, s)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TestShippedTaxonomyFieldNamesDoNotCollideOnCase guards the normalizer.
+// It renames an incoming field to the taxonomy's spelling ignoring case, so
+// two taxonomy names that differ only in case would send one of them to the
+// other's spelling and every rule reading it would go silent.
+func TestShippedTaxonomyFieldNamesDoNotCollideOnCase(t *testing.T) {
+	seen := map[string]string{}
+	for _, name := range shippedTax(t).FieldNames() {
+		low := strings.ToLower(name)
+		if prev, dup := seen[low]; dup {
+			t.Errorf("taxonomy names %q and %q differ only in case", prev, name)
+		}
+		seen[low] = name
+	}
+}
+
+// thorConfig is the part of SigmaHQ's tests/thor.yml this test reads. That
+// file is what SigmaHQ's own regression runner binds logsources with, so it
+// is the reference a Windows entry here is checked against.
+type thorConfig struct {
+	LogSources map[string]struct {
+		Category   string         `yaml:"category"`
+		Product    string         `yaml:"product"`
+		Service    string         `yaml:"service"`
+		Conditions map[string]any `yaml:"conditions"`
+		Sources    []string       `yaml:"sources"`
+		Rewrite    struct {
+			Service string `yaml:"service"`
+		} `yaml:"rewrite"`
+	} `yaml:"logsources"`
+}
+
+// TestShippedTaxonomyAgreesWithSigmaHQ checks every Windows entry that
+// SigmaHQ's THOR config also binds: the channels must be the same set, and
+// for a category the event ids must be the same set. An entry asserting a
+// channel or an event id nobody checked binds rules to the wrong events and
+// reports nothing, which is the failure the taxonomy exists to prevent.
+func TestShippedTaxonomyAgreesWithSigmaHQ(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("../../corpora/sigmahq", "tests", "thor.yml"))
+	if err != nil {
+		t.Skip("SigmaHQ corpus not vendored")
+	}
+	var thor thorConfig
+	if err := yaml.Unmarshal(b, &thor); err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "WinEventLog:"
+	channels := map[string][]string{} // service -> channels
+	for _, ls := range thor.LogSources {
+		if ls.Product != "windows" || ls.Service == "" || ls.Category != "" {
+			continue
+		}
+		for _, s := range ls.Sources {
+			channels[ls.Service] = append(channels[ls.Service], strings.TrimPrefix(s, prefix))
+		}
+		sort.Strings(channels[ls.Service])
+	}
+	ids := map[string][]string{}   // category -> event ids
+	service := map[string]string{} // category -> service it rewrites to
+	narrowed := map[string]bool{}  // category has a condition besides EventID
+	for _, ls := range thor.LogSources {
+		if ls.Product != "windows" || ls.Category == "" || ls.Rewrite.Service == "security" {
+			continue
+		}
+		service[ls.Category] = ls.Rewrite.Service
+		for k, v := range ls.Conditions {
+			if k != "EventID" {
+				narrowed[ls.Category] = true
+				continue
+			}
+			val, err := toValue(v)
+			if err != nil {
+				t.Fatalf("thor %s: %v", ls.Category, err)
+			}
+			s, _ := val.Text()
+			if !containsString(ids[ls.Category], s) {
+				ids[ls.Category] = append(ids[ls.Category], s)
+			}
+		}
+		sort.Strings(ids[ls.Category])
+	}
+
+	tax := shippedTax(t)
+	checked := 0
+	for i := range tax.entries {
+		e := &tax.entries[i]
+		ls := e.LogSource
+		if ls.Product != "windows" {
+			continue
+		}
+		var wantChannels, wantIDs []string
+		switch {
+		case ls.Category != "" && ls.Service == "":
+			if _, ok := service[ls.Category]; !ok {
+				continue
+			}
+			wantChannels = channels[service[ls.Category]]
+			wantIDs = ids[ls.Category]
+		case ls.Category == "" && ls.Service != "":
+			if _, ok := channels[ls.Service]; !ok {
+				continue
+			}
+			wantChannels = channels[ls.Service]
+		default:
+			continue
+		}
+		checked++
+		if got := matchTexts(e.Match["channel"]); strings.Join(got, "|") != strings.Join(wantChannels, "|") {
+			t.Errorf("%s: channel %q, SigmaHQ binds %q", e.Path, got, wantChannels)
+		}
+		if wantIDs == nil {
+			continue
+		}
+		if got := matchTexts(e.Match["event_id"]); strings.Join(got, "|") != strings.Join(wantIDs, "|") {
+			t.Errorf("%s: event_id %q, SigmaHQ binds %q", e.Path, got, wantIDs)
+		}
+		if narrowed[ls.Category] && len(e.Match) <= 2 {
+			t.Errorf("%s: SigmaHQ narrows %s by more than the event id, this entry does not", e.Path, ls.Category)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no entry was checked against SigmaHQ")
+	}
+	t.Logf("%d Windows entries agree with SigmaHQ's THOR config", checked)
+}
+
+func containsString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// TestShippedTaxonomyBindings pins what each added logsource binds to. The
+// expected values come from SigmaHQ's THOR config and logsource guides at
+// the pinned corpus commit, written out here so the check also runs in CI,
+// where the corpus is absent.
+func TestShippedTaxonomyBindings(t *testing.T) {
+	const sysmon = "Microsoft-Windows-Sysmon/Operational"
+	cases := []struct {
+		ls      LogSource
+		channel []string
+		eventID []string
+		renames map[string]string
+	}{
+		{LogSource{Product: "windows", Category: "registry_set"}, []string{sysmon}, []string{"13"},
+			map[string]string{"EventID": "event_id", "Channel": "channel", "TargetObject": "TargetObject"}},
+	}
+	tax := shippedTax(t)
+	for _, c := range cases {
+		e, ok := tax.Resolve(c.ls)
+		if !ok {
+			t.Errorf("%s: no entry", c.ls)
+			continue
+		}
+		if got := matchTexts(e.Match["channel"]); strings.Join(got, "|") != strings.Join(c.channel, "|") {
+			t.Errorf("%s: channel %q, want %q", c.ls, got, c.channel)
+		}
+		var gotIDs []string
+		if v, ok := e.Match["event_id"]; ok {
+			gotIDs = matchTexts(v)
+		}
+		if strings.Join(gotIDs, "|") != strings.Join(c.eventID, "|") {
+			t.Errorf("%s: event_id %q, want %q", c.ls, gotIDs, c.eventID)
+		}
+		for from, to := range c.renames {
+			if e.Fields[from] != to {
+				t.Errorf("%s: field %s maps to %q, want %q", c.ls, from, e.Fields[from], to)
+			}
+		}
+	}
+}

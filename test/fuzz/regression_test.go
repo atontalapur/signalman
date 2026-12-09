@@ -1,0 +1,340 @@
+package fuzz
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/atontalapur/signalman/internal/engine/v1"
+	"github.com/atontalapur/signalman/internal/event"
+	"github.com/atontalapur/signalman/internal/sigma"
+)
+
+// regressionCorpus is the SigmaHQ clone. Its regression_data tree holds real
+// Windows events, each tied to the rule that must match it, and it is the
+// only ground truth for a taxonomy entry that does not come from reading
+// the same documentation that produced the entry.
+var regressionCorpus = filepath.Join("..", "..", "corpora", "sigmahq")
+
+// liveTrees are the rule trees the acceptance count covers.
+var liveTrees = []string{"rules", "rules-emerging-threats", "rules-threat-hunting", "rules-compliance"}
+
+type regressionInfo struct {
+	Rules []struct {
+		ID string `yaml:"id"`
+	} `yaml:"rule_metadata"`
+	Tests []struct {
+		Name       string `yaml:"name"`
+		Type       string `yaml:"type"`
+		Path       string `yaml:"path"`
+		MatchCount *int   `yaml:"match_count"`
+	} `yaml:"regression_tests_info"`
+}
+
+// ruleIndex maps every live corpus rule id to its file.
+func ruleIndex(t *testing.T) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, tree := range liveTrees {
+		err := filepath.WalkDir(filepath.Join(regressionCorpus, tree), func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || filepath.Ext(p) != ".yml" {
+				return err
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			var doc struct {
+				ID string `yaml:"id"`
+			}
+			if yaml.Unmarshal(b, &doc) == nil && doc.ID != "" {
+				out[strings.ToLower(doc.ID)] = p
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+// evtxEvents reads the JSON rendering of an EVTX sample: one or more
+// concatenated objects in the shape evtx_dump writes.
+func evtxEvents(path string) ([]map[string]any, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var out []map[string]any
+	for {
+		var obj map[string]any
+		if err := dec.Decode(&obj); err == io.EOF {
+			return out, nil
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, obj)
+	}
+}
+
+// sigmaFields flattens one EVTX record into the field names a Sigma rule
+// writes: EventID, Channel, Provider_Name and Computer from System, and
+// every EventData or UserData leaf under its own name. This is the event
+// the oracle sees. ok is false when the record carries a value the bridge
+// cannot express (a list, or a number that is not an integer).
+func sigmaFields(obj map[string]any) (Fields, bool) {
+	ev, _ := obj["Event"].(map[string]any)
+	if ev == nil {
+		return nil, false
+	}
+	out := Fields{}
+	ok := true
+	put := func(name string, v any) {
+		switch v := v.(type) {
+		case string:
+			out[name] = v
+		case json.Number:
+			n, err := v.Int64()
+			if err != nil {
+				ok = false
+				return
+			}
+			out[name] = n
+		case nil:
+			out[name] = nil
+		default:
+			ok = false
+		}
+	}
+	sys, _ := ev["System"].(map[string]any)
+	// EventID is a bare number, or an object with the number under #text
+	// when the record carries qualifiers.
+	switch id := sys["EventID"].(type) {
+	case map[string]any:
+		put("EventID", id["#text"])
+	default:
+		put("EventID", id)
+	}
+	put("Channel", sys["Channel"])
+	put("Computer", sys["Computer"])
+	if prov, _ := sys["Provider"].(map[string]any); prov != nil {
+		if attrs, _ := prov["#attributes"].(map[string]any); attrs != nil {
+			put("Provider_Name", attrs["Name"])
+		}
+	}
+	var leaves func(m map[string]any)
+	leaves = func(m map[string]any) {
+		for k, v := range m {
+			if k == "#attributes" {
+				continue
+			}
+			if sub, isMap := v.(map[string]any); isMap {
+				leaves(sub)
+				continue
+			}
+			put(k, v)
+		}
+	}
+	for _, sect := range []string{"EventData", "UserData"} {
+		if m, _ := ev[sect].(map[string]any); m != nil {
+			leaves(m)
+		}
+	}
+	return out, ok
+}
+
+// wireEvent is the same record as a producer sends it to the pipeline: the
+// two System fields the taxonomy's match criteria read are spelled channel
+// and event_id, as in every fixture and corpus file in this repository, and
+// everything else keeps the name the source gave it. Nothing here consults
+// the taxonomy, so the logsource test and the field renames are both under
+// test rather than stamped on.
+func wireEvent(f Fields) *event.Event {
+	fields := make(map[string]event.Value, len(f))
+	for k, v := range f {
+		switch k {
+		case "EventID":
+			k = "event_id"
+		case "Channel":
+			k = "channel"
+		}
+		fields[k] = value(v)
+	}
+	return &event.Event{Fields: fields}
+}
+
+// TestCorpusRegressionEvents checks every loaded corpus rule that has a
+// SigmaHQ regression sample three ways: Signalman must match at least as
+// many of the sample's events as SigmaHQ says the rule matches, and on
+// every event Signalman and pySigma must give the same verdict.
+//
+// The generative fuzzer cannot do this job. It stamps the taxonomy's match
+// criteria on each event, so it never tests whether an entry's channel and
+// event id are the right ones, and it only writes process_creation rules.
+// Here the events are real and nothing is stamped.
+func TestCorpusRegressionEvents(t *testing.T) {
+	if testing.Short() {
+		t.Skip("corpus regression is not a short test")
+	}
+	if _, err := os.Stat(filepath.Join(regressionCorpus, "regression_data")); err != nil {
+		t.Skip("SigmaHQ corpus not vendored: git clone https://github.com/SigmaHQ/sigma corpora/sigmahq")
+	}
+	requireOracle(t)
+	o, err := StartOracle()
+	if err != nil {
+		t.Fatalf("oracle would not start: %v", err)
+	}
+	t.Cleanup(func() { _ = o.Close() })
+
+	tax, err := taxonomy(taxonomyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := ruleIndex(t)
+
+	var infos []string
+	err = filepath.WalkDir(filepath.Join(regressionCorpus, "regression_data"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Name() == "info.yml" {
+			infos = append(infos, p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(infos)
+
+	type tally struct{ rules, events, matched, compared, gap, refused int }
+	byLogsource := map[string]*tally{}
+	unloaded := map[string]int{}
+	var total tally
+
+	for _, infoPath := range infos {
+		b, err := os.ReadFile(infoPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var info regressionInfo
+		if err := yaml.Unmarshal(b, &info); err != nil {
+			t.Fatalf("%s: %v", infoPath, err)
+		}
+		if len(info.Rules) != 1 || len(info.Tests) == 0 {
+			continue // a sample with no test definition asserts nothing
+		}
+		rulePath, ok := index[strings.ToLower(info.Rules[0].ID)]
+		if !ok {
+			continue // the rule is not in a live tree
+		}
+		src, err := os.ReadFile(rulePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, lerr := sigma.LoadRuleBytes(rulePath, src, tax)
+		if lerr != nil {
+			unloaded[lerr.Code]++
+			continue
+		}
+		ls, err := declaredLogSource(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tl := byLogsource[ls.String()]
+		if tl == nil {
+			tl = &tally{}
+			byLogsource[ls.String()] = tl
+		}
+		tl.rules++
+		rs := &sigma.RuleSet{Rules: []sigma.Rule{*r}, TaxonomyV: tax.Version}
+		eng := v1.New(rs)
+
+		for _, test := range info.Tests {
+			sample := filepath.Join(regressionCorpus, strings.TrimSuffix(test.Path, filepath.Ext(test.Path))+".json")
+			objs, err := evtxEvents(sample)
+			if err != nil {
+				t.Fatalf("%s: %v", sample, err)
+			}
+			matched := 0
+			for i, obj := range objs {
+				f, ok := sigmaFields(obj)
+				if !ok {
+					t.Fatalf("%s event %d: a value the bridge cannot carry", sample, i)
+				}
+				verdicts := eng.Evaluate(wireEvent(f))
+				if len(verdicts) != 1 {
+					t.Fatalf("%s: %d verdicts for one rule", rulePath, len(verdicts))
+				}
+				got := verdicts[0].Matched
+				tl.events++
+				if got {
+					matched++
+				}
+
+				want, res, errP := o.Eval(string(src), f)
+				switch {
+				case errors.Is(errP, ErrOracleBroken):
+					t.Fatalf("oracle bridge broken on %s: %v", rulePath, errP)
+				case errP != nil:
+					// Signalman loaded the rule, so an oracle error is
+					// an acceptance mismatch unless it is a documented one.
+					if !known(nil, errP) {
+						t.Errorf("%s: signalman loaded the rule, oracle did not: %v", rulePath, errP)
+					}
+					tl.refused++
+				case got == want:
+					tl.compared++
+				case missingField(res.Fields, f):
+					// KNOWN_DIVERGENCES.md: SQL answers a comparison
+					// against a missing column with NULL, so a negated
+					// condition over an absent field differs from Sigma.
+					tl.gap++
+				default:
+					t.Errorf("%s event %d of %s: signalman=%v pysigma=%v", rulePath, i, sample, got, want)
+				}
+			}
+			need := 1
+			if test.MatchCount != nil {
+				need = *test.MatchCount
+			}
+			tl.matched += matched
+			if matched < need {
+				t.Errorf("%s: matched %d of %d events in %s, SigmaHQ expects %d",
+					rulePath, matched, len(objs), sample, need)
+			}
+		}
+	}
+
+	names := make([]string, 0, len(byLogsource))
+	for n := range byLogsource {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		tl := byLogsource[n]
+		t.Logf("%-62s rules=%d events=%d matched=%d agree=%d gap=%d refused=%d",
+			n, tl.rules, tl.events, tl.matched, tl.compared, tl.gap, tl.refused)
+		total.rules += tl.rules
+		total.events += tl.events
+		total.matched += tl.matched
+		total.compared += tl.compared
+		total.gap += tl.gap
+		total.refused += tl.refused
+	}
+	t.Logf("total: rules=%d events=%d matched=%d agree=%d gap=%d refused=%d; not loaded %s",
+		total.rules, total.events, total.matched, total.compared, total.gap, total.refused, fmt.Sprint(unloaded))
+	if total.rules == 0 {
+		t.Fatal("no regression sample reached a loaded rule; the test checked nothing")
+	}
+}
