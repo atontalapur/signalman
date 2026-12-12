@@ -109,7 +109,7 @@ budgets wrap. The G0 fuzz matrix found it first, with
 
 ### A regex over its program budget
 
-A `|re` pattern whose compiled program is over 2000 instructions
+A `|re` pattern whose compiled program is over 1100 instructions
 (`match.MaxRegexProgram`) is a `modifier` load error here. pySigma has no
 budget and converts it. The limit is deliberate (`docs/modifiers.md`): a
 match costs up to the value length times the program size, and

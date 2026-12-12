@@ -88,8 +88,8 @@ func Regex(pattern string, caseInsensitive bool) (Matcher, error) {
 // a second on one 64 KiB value. The input is bounded where events are
 // admitted (the normalizer's MaxValueLen, 64 KiB), so this cap bounds the
 // product. The largest pattern in the SigmaHQ corpus is .{1000,}, 1003
-// instructions, and the median is 29; the cap is twice the largest.
-const MaxRegexProgram = 2000
+// instructions, and the median is 29; the cap sits about ten percent above the largest.
+const MaxRegexProgram = 1100
 
 // ErrRegexTooLarge is wrapped, beside ErrUnsupportedModifier, by the
 // rejection of a pattern over MaxRegexProgram. Like ErrFanOut it marks a

@@ -22,7 +22,7 @@ func regexRule(pattern string) []byte {
 // over the cap. The test reads the rejection, never a clock.
 func TestLoadRuleRefusesARegexOverTheProgramCap(t *testing.T) {
 	tax := loadTax(t)
-	for _, pattern := range []string{`(?:a?){1000}b`, strings.Repeat(`(?:a?){1000}`, 10) + `b`} {
+	for _, pattern := range []string{`(?:a?){1000}b`, `(?:a?){600}b`, strings.Repeat(`(?:a?){1000}`, 10) + `b`} {
 		r, lerr := LoadRuleBytes("re.yml", regexRule(pattern), tax)
 		if lerr == nil {
 			t.Fatalf("%s loaded as rule %s", pattern, r.ID)

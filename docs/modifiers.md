@@ -203,7 +203,7 @@ classifies on with `errors.Is` and never by error text:
   No rule in the SigmaHQ corpus chains `windash` with an encoding, so the
   budget rejects nothing real; it exists so a rule that would do it fails at
   load instead of quietly costing the pipeline orders of magnitude.
-- A `re` pattern whose compiled program is over 2000 instructions. Go's
+- A `re` pattern whose compiled program is over 1100 instructions. Go's
   `regexp` never backtracks, so a match costs at most the value length
   times the program size, and the program is the part a rule controls:
   `(?:a?){1000}b` is 13 bytes, compiles to 2003 instructions, and takes
@@ -235,7 +235,7 @@ fuzzer found on its own.
 |---|---|
 | `fieldref` beside a comparison is rejected | pySigma allows it. Rejecting with a code beats silently picking one of the two. The corpus acceptance report carries the count. |
 | `windash` above five dash positions is rejected | Unbounded load-time fan-out. 3125 matchers for one value is already generous. |
-| A `re` pattern over 2000 compiled instructions is rejected | pySigma has no budget. Match cost is value length times program size; twice the largest corpus pattern is generous. |
+| A `re` pattern over 1100 compiled instructions is rejected | pySigma has no budget. Match cost is value length times program size; the cap is about ten percent above the largest corpus pattern. |
 | A chain whose variants are all empty is rejected | pySigma would build an entry that can never match. The verdict invariant prefers a loud load error. |
 | Int and bool event values compare by their decimal and `true`/`false` text | pySigma types its columns. The differential fuzzer covers the gap. |
 | A bare keyword is `contains` over every field value, not a whole-value match | The spec reads whole-value. Every real corpus rule means substring, and a whole-value keyword matches almost nothing. |

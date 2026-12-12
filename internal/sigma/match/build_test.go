@@ -535,6 +535,7 @@ func TestFanOutBudgetsWrapErrFanOut(t *testing.T) {
 func TestRegexProgramBudgetWrapsErrRegexTooLarge(t *testing.T) {
 	for pattern, want := range map[string]int{
 		`(?:a?){1000}b`: 2003,
+		`(?:a?){600}b`:  1203,
 		`.{1000,}`:      1003,
 		`(?i)rundll32`:  10,
 	} {
