@@ -24,12 +24,19 @@ fuzzer and the corpus tools generate rules that never touch the disk.
    unsupported or contradictory modifier chain is `modifier`. The two are
    told apart with `errors.Is(err, match.ErrUnsupportedModifier)`, never by
    error text: the text is for humans and will change, the code is counted.
+   A `|re` pattern that compiles to more than 1100 instructions is
+   `modifier` too, naming the field and the size: a regex test costs up to
+   the value length times the program size, and the largest pattern in the
+   SigmaHQ corpus compiles to 1003. See `docs/modifiers.md`.
 5. **Parse each condition arm.** An aggregation pipe is `aggregation`, with
    the phrase "aggregation is not supported" and the condition's line number.
    Anything else the parser rejects is `condition`.
 6. **Expand quantifiers and bind names.** `1 of selection_*` becomes an OR
    over the matching selections. A reference to a selection that does not
-   exist is `condition`.
+   exist is `condition`. So is a condition that would bind to more than
+   8 MiB of predicates: a condition can name a selection any number of
+   times, so a small file could otherwise bind to gigabytes. The largest
+   rule in the SigmaHQ corpus binds to about 80 KiB.
 7. **Check the id and level.** The id must be a UUID in the 36-character
    8-4-4-4-12 form, hex in either case; anything else, including braces, a
    `urn:uuid:` prefix, or the 32-digit form, is `invalid-id`. The loader
@@ -66,7 +73,7 @@ of fields the rule reads.
 | `duplicate-id` | Another file already claimed the id | Author error; names both paths |
 | `no-taxonomy` | The logsource is not mapped | Expected; a deployment maps what it ingests |
 | `field-case` | A field differs only in case from a taxonomy name | Author error; fix the spelling or map the field |
-| `condition` | Condition missing, malformed, or naming an undefined selection | Author error |
+| `condition` | Condition missing, malformed, naming an undefined selection, or binding past the size limit | Author error |
 | `detection` | The detection block has a shape the compiler does not accept | Author error |
 | `modifier` | Unsupported modifier or an invalid chain | Mostly intended; see `docs/modifiers.md` |
 | `aggregation` | The condition uses `|` | Intended and permanent; a non-goal |

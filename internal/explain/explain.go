@@ -135,12 +135,17 @@ func (x *Explanation) Render(w io.Writer) error {
 		}
 	}
 	rows = appendRows(rows, x.Condition, 2)
+	// Labels and values quote the rule file and the taxonomy as well as the
+	// event, and all of it is headed for a terminal.
+	for i := range rows {
+		rows[i].label, rows[i].value = Escape(rows[i].label), Escape(rows[i].value)
+	}
 
 	verdict := "NO MATCH"
 	if x.Matched {
 		verdict = "MATCH"
 	}
-	header := "rule  " + x.ruleName() + "  (" + x.ruleTitle() + ")"
+	header := Escape("rule  " + x.ruleName() + "  (" + x.ruleTitle() + ")")
 
 	width := len(header)
 	for _, r := range rows {
@@ -231,7 +236,7 @@ func valueText(v event.Value) string {
 	case event.KindNull:
 		return "null"
 	case event.KindString:
-		s := escape(v.S)
+		s := Escape(v.S)
 		if utf8.RuneCountInString(s) > maxValue {
 			s = string([]rune(s)[:maxValue-1]) + "..."
 		}
@@ -247,10 +252,12 @@ func valueText(v event.Value) string {
 	return s
 }
 
-// escape keeps a value on one row. Backslashes stay as they are: a Windows
-// path is the common case and doubling every separator would make it
-// unreadable.
-func escape(s string) string {
+// Escape keeps a value on one row and keeps it from driving the terminal it
+// is printed on: every C0 control, DEL, and the C1 range (U+0080 to U+009F,
+// which holds CSI and OSC) is written as an escape. Backslashes stay as
+// they are: a Windows path is the common case and doubling every separator
+// would make it unreadable. Escaping twice changes nothing.
+func Escape(s string) string {
 	var b strings.Builder
 	for _, r := range s {
 		switch {
@@ -260,7 +267,7 @@ func escape(s string) string {
 			b.WriteString(`\r`)
 		case r == '\t':
 			b.WriteString(`\t`)
-		case r < 0x20 || r == 0x7f:
+		case r < 0x20 || (r >= 0x7f && r <= 0x9f):
 			fmt.Fprintf(&b, `\x%02x`, r)
 		default:
 			b.WriteRune(r)

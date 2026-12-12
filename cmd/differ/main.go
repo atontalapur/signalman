@@ -24,9 +24,9 @@ import (
 
 	"github.com/atontalapur/signalman/internal/broker/kafka"
 	"github.com/atontalapur/signalman/internal/differ"
+	"github.com/atontalapur/signalman/internal/obs"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // Set by GoReleaser.
@@ -53,7 +53,7 @@ func parseFlags(args []string) (flags, error) {
 	fs.IntVar(&f.queue, "queue", 256, "records one side may run ahead of the other, per partition")
 	fs.IntVar(&f.maxPoll, "max-poll", 500, "records per poll")
 	fs.DurationVar(&f.commitInterval, "commit-interval", time.Second, "how often offsets are committed")
-	fs.StringVar(&f.metricsAddr, "metrics-addr", ":9466", "address serving /metrics")
+	fs.StringVar(&f.metricsAddr, "metrics-addr", "127.0.0.1:9466", "address serving /metrics, which has no authentication")
 	fs.StringVar(&f.primary, "primary", "v1", "the serving engine, whose records drive the join: v1, or v2 under signalmand -serve v2 -shadow")
 	if err := fs.Parse(args); err != nil {
 		return f, err
@@ -90,9 +90,10 @@ func run(f flags, log *slog.Logger) error {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	m := differ.NewMetrics(reg)
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	srv := &http.Server{Addr: f.metricsAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	srv := obs.MetricsServer(f.metricsAddr, reg)
+	if !obs.LoopbackAddr(f.metricsAddr) {
+		log.Warn("/metrics has no authentication and is not bound to loopback", "addr", f.metricsAddr)
+	}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("metrics server", "err", err)

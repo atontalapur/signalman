@@ -100,7 +100,7 @@ func TestDashboardShowsEveryCoreMetric(t *testing.T) {
 }
 
 // Each binary serves its own /metrics: signalmand on :9464, signalman-sink
-// on :9465 (their -metrics-addr defaults). A process Prometheus does not
+// on :9465 (the ports of their loopback -metrics-addr defaults). A process Prometheus does not
 // scrape has no alerts at all, and its absent() rule fires forever, which
 // reads as a page about the process, not the config.
 func TestPrometheusScrapesEveryBinary(t *testing.T) {
@@ -171,5 +171,42 @@ func TestSinkCanaryRuleMirrorsThePipelineRule(t *testing.T) {
 	}
 	if a := got["SignalmanSinkCanaryAbsent"]; a.expr != "absent(signalman_sink_canary_age_seconds)" || a.sev != "page" {
 		t.Errorf("SignalmanSinkCanaryAbsent is %+v; want a page on absent(signalman_sink_canary_age_seconds)", a)
+	}
+}
+
+// The compose stacks are for one machine: ClickHouse takes the password in
+// the file, Redpanda and Prometheus take none, and Grafana lets anyone in as
+// a viewer. A port published without a host address listens on every
+// interface, so each one must name loopback.
+func TestComposePublishesPortsOnLoopbackOnly(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(deployDir, "docker-compose*.yml"))
+	if err != nil || len(files) < 2 {
+		t.Fatalf("compose files: %v, %v", files, err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var compose struct {
+			Services map[string]struct {
+				Ports []string `yaml:"ports"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal(b, &compose); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		published := 0
+		for name, svc := range compose.Services {
+			for _, p := range svc.Ports {
+				published++
+				if !strings.HasPrefix(p, "127.0.0.1:") {
+					t.Errorf("%s: service %s publishes %q on every interface; want 127.0.0.1:%s", filepath.Base(f), name, p, p)
+				}
+			}
+		}
+		if published == 0 {
+			t.Errorf("%s: no published ports found; has the ports syntax changed?", f)
+		}
 	}
 }

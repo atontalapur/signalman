@@ -199,3 +199,30 @@ func TestExplainFallsBackToTheBoundTree(t *testing.T) {
 		t.Fatalf("no names to show:\n%s", out)
 	}
 }
+
+// An event value is whatever the source logged, and a rule's title and
+// detection text are whatever its author wrote. Explain output goes to an
+// analyst's terminal, so nothing in it may be a control character: ESC and
+// the C1 range (U+0080 to U+009F, where U+009B is CSI) drive a terminal.
+func TestRenderWritesNoTerminalControls(t *testing.T) {
+	src := "title: \"evil \\e[2J title\"\n" +
+		"id: 1f1a1f1a-0001-4000-8000-0000000000e5\n" +
+		"level: low\n" +
+		"logsource:\n  product: windows\n  category: process_creation\n" +
+		"detection:\n  sel:\n    CommandLine|contains: \"a\\e]0;owned\\ab\"\n  condition: sel\n"
+	r, lerr := sigma.LoadRuleBytes("rule.yml", []byte(src), loadTax(t))
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	out := render(t, Explain(r, &event.Event{Fields: map[string]event.Value{
+		"CommandLine": event.String("x\u009b2Jy\u009d0;owned\u009c\u007fz"),
+	}}))
+	for _, c := range out {
+		if c != '\n' && (c < 0x20 || (c >= 0x7f && c <= 0x9f)) {
+			t.Fatalf("output holds control character %U:\n%q", c, out)
+		}
+	}
+	if !strings.Contains(out, `x\x9b2Jy\x9d0;owned\x9c\x7fz`) {
+		t.Fatalf("the escaped value should stay readable:\n%s", out)
+	}
+}

@@ -114,6 +114,16 @@ that does not match. Keyed on `match.ErrFanOut`, which only those two
 budgets wrap. The G0 fuzz matrix found it first, with
 `-0ϳ-0ϳ-0ϳ-0ϳ-0ϳ-0`, input `0771b852e8440357`.
 
+### A regex over its program budget
+
+A `|re` pattern whose compiled program is over 1100 instructions
+(`match.MaxRegexProgram`) is a `modifier` load error here. pySigma has no
+budget and converts it. The limit is deliberate (`docs/modifiers.md`): a
+match costs up to the value length times the program size, and
+`(?:a?){1000}b` takes about a second on one 64 KiB value. Keyed on
+`match.ErrRegexTooLarge`, which only that budget wraps. Added by the
+security review, not found by the fuzzer.
+
 ## The oracle will not answer
 
 Some are refused in `pysigma_eval.py` before or after conversion, so the

@@ -50,12 +50,38 @@ TEMPLATES = [
 ]
 
 
+def origin(url):
+    u = urllib.parse.urlsplit(url)
+    return (u.scheme, u.hostname, u.port or {"https": 443, "http": 80}.get(u.scheme))
+
+
+class SameOriginRedirects(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect that leaves the site.
+
+    urllib copies every header onto the request it follows a redirect with,
+    Authorization included, so a redirect to another host, port, or plain
+    http would hand that server the API token.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if origin(newurl) != origin(req.full_url):
+            raise urllib.error.HTTPError(
+                req.full_url, code, "redirect to another origin refused; the token stays with the site", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Jira:
     def __init__(self, site, email, token, dry_run=False):
         self.site = site.rstrip("/")
+        u = urllib.parse.urlsplit(self.site)
+        if u.scheme != "https" or not u.hostname:
+            # Every request carries the token; over anything but TLS it is
+            # readable on the wire.
+            raise ValueError("JIRA_SITE must be an https:// URL, such as https://your-site.atlassian.net")
         self.auth = base64.b64encode(f"{email}:{token}".encode()).decode()
         self.dry_run = dry_run
-        self.ctx = ssl_context()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=ssl_context()), SameOriginRedirects)
 
     def call(self, method, path, body=None, params=None):
         url = self.site + path
@@ -72,12 +98,12 @@ class Jira:
             req.add_header("Content-Type", "application/json")
             data = json.dumps(body).encode()
         try:
-            with urllib.request.urlopen(req, data, context=self.ctx) as resp:
+            with self.opener.open(req, data) as resp:
                 raw = resp.read()
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as e:
             detail = e.read().decode(errors="replace")
-            raise RuntimeError(f"{method} {path} -> {e.code}: {detail[:500]}") from None
+            raise RuntimeError(f"{method} {path} -> {e.code} {e.reason}: {detail[:500]}") from None
 
 
 # ---------------------------------------------------------------- ADF helpers
@@ -281,7 +307,10 @@ def main():
     if missing:
         sys.exit(f"missing env: {', '.join(missing)}")
 
-    j = Jira(os.environ["JIRA_SITE"], os.environ["JIRA_EMAIL"], os.environ["JIRA_TOKEN"], args.dry_run)
+    try:
+        j = Jira(os.environ["JIRA_SITE"], os.environ["JIRA_EMAIL"], os.environ["JIRA_TOKEN"], args.dry_run)
+    except ValueError as e:
+        sys.exit(str(e))
     backlog = yaml.safe_load(BACKLOG.read_text())
     validate(backlog)
     m = load_map()

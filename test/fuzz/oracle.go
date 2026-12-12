@@ -354,6 +354,9 @@ func known(errG, errP error) bool {
 		if errors.Is(errG, match.ErrFanOut) {
 			return true // windash or chain fan-out budget; pySigma has none
 		}
+		if errors.Is(errG, match.ErrRegexTooLarge) {
+			return true // regex program budget; pySigma has none
+		}
 	}
 	var refusal *RefusalError
 	if errors.As(errP, &refusal) {

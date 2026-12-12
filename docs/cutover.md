@@ -117,7 +117,7 @@ by an older differ have no metadata and start with empty state.
 classes. `signalman_divergences_total{class}` has all five.
 `signalman_differ_events_total` counts events resolved and
 `signalman_differ_records_read_total{engine}` records read per side. All
-four are served by `cmd/differ` on `-metrics-addr` (default `:9466`).
+four are served by `cmd/differ` on `-metrics-addr` (default `127.0.0.1:9466`).
 
 ### Divergence record
 

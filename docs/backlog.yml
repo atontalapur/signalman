@@ -64,6 +64,17 @@ epics:
           - make infra-up and make infra-down wrap the compose commands.
         plan: "Plan C prerequisite"
         points: 2
+      - key: S-03
+        sprint: 5
+        title: Security review fixes
+        story: As a platform operator, I want the findings of a security review of the repository fixed or recorded with an owner, so that the pipeline does not ship with a known way to crash it, exhaust its memory, or reach its services from another host.
+        acceptance:
+          - SECURITY_REVIEW.md holds the threat model and a findings table with a status for each finding.
+          - Every fixed finding has a regression test that failed before the fix.
+          - make check passes, with govulncheck reporting no vulnerabilities.
+          - The compose stack and the /metrics listeners bind to loopback by default.
+          - A rule whose condition binds past 8 MiB or whose regex compiles past 1100 instructions is rejected at load.
+        points: 5
 
   # ---------------------------------------------------------------- E1
   - key: E1

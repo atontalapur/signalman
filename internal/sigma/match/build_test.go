@@ -528,3 +528,31 @@ func TestFanOutBudgetsWrapErrFanOut(t *testing.T) {
 		}
 	}
 }
+
+// The regex budget is on the compiled program, the factor of match cost a
+// rule controls. The rejection wraps ErrRegexTooLarge so the differential
+// fuzzer can recognize the documented divergence by type.
+func TestRegexProgramBudgetWrapsErrRegexTooLarge(t *testing.T) {
+	for pattern, want := range map[string]int{
+		`(?:a?){1000}b`: 2003,
+		`(?:a?){600}b`:  1203,
+		`.{1000,}`:      1003,
+		`(?i)rundll32`:  10,
+	} {
+		if n := regexProgramSize(pattern); n != want {
+			t.Errorf("regexProgramSize(%q) = %d, want %d", pattern, n, want)
+		}
+	}
+	for _, mods := range []string{"re", "re|i"} {
+		_, err := Build(strings.Split(mods, "|"), []event.Value{event.String(`(?:a?){1000}b`)})
+		if !errors.Is(err, ErrRegexTooLarge) || !errors.Is(err, ErrUnsupportedModifier) {
+			t.Errorf("Build(%q) = %v, want ErrRegexTooLarge and ErrUnsupportedModifier", mods, err)
+		}
+		if _, err := Build(strings.Split(mods, "|"), []event.Value{event.String(`.{1000,}`)}); err != nil {
+			t.Errorf("Build(%q) on the largest corpus pattern: %v", mods, err)
+		}
+	}
+	if _, err := Regex(`(?:a?){1000}b`, false); !errors.Is(err, ErrRegexTooLarge) {
+		t.Errorf("Regex = %v, want ErrRegexTooLarge", err)
+	}
+}
