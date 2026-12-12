@@ -132,7 +132,7 @@ Nearly every rejection is `no-taxonomy`: `config/taxonomy/` maps three
 logsources, and mapping more is configuration, not engine work.
 
 Run of 2026-12-08, same corpus commit, taxonomy `d3033188e63aaadc` with 61
-Windows logsources.
+logsources (Windows, plus the `antivirus` category).
 
 | Figure | Value |
 |---|---|

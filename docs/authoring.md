@@ -86,6 +86,7 @@ rules/x.yml:1 [modifier] rule 3f0d7c2e-6a61-4c39-9f5e-4b1f5d3a9e10: selection "s
 | `level` | Add `level:` with one of `informational`, `low`, `medium`, `high`, `critical`, in lower case. |
 | `duplicate-id` | Another rule already has this id, in any case. Generate a new UUID. |
 | `no-taxonomy` | The logsource is not mapped. Map it, or use a mapped one. |
+| `field-case` | A field differs only in case from a name in the taxonomy. Use the spelling the message gives, or map the field in the logsource's entry. |
 | `condition` | The condition is empty, malformed, or names a selection that does not exist. |
 | `detection` | The detection block has a shape the compiler does not take. |
 | `modifier` | An unknown modifier or an invalid chain, such as two comparisons. |

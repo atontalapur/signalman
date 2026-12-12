@@ -140,8 +140,8 @@ through the real binaries, 2,992 audit windows, zero violations
 `internal/backend/ch` is the second execution target. It compiles a loaded
 rule into a ClickHouse WHERE clause over an events table, and `RetroHunt`
 runs it over a time window through `database/sql`. Every node type and
-modifier the frontend accepts compiles, and every rule the corpus loads
-compiles. Where ClickHouse disagrees with Go (case folding, regex dot and
+modifier the frontend accepts compiles, and 2404 of the 2405 rules the
+corpus loads compile; one hash list is refused as `too-large`. Where ClickHouse disagrees with Go (case folding, regex dot and
 Unicode tables, NULL, number and address parsing, invalid UTF-8), the event
 is stored with the value v1 would compute, so the SQL only compares.
 `docs/backend-ch.md` lists each leak. `signalman-sink -lane events` stores

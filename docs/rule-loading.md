@@ -42,12 +42,15 @@ fuzzer and the corpus tools generate rules that never touch the disk.
    can hold. These run after the engine checks so a rule with an
    aggregation pipe and no level still reports `aggregation`.
 8. **Resolve the logsource.** No taxonomy entry is `no-taxonomy`. See
-   `docs/taxonomy.md` for why resolution is exact. It runs last of the
-   checks, so the corpus acceptance report measures the engine, not this
-   deployment's config.
+   `docs/taxonomy.md` for why resolution is exact. It runs after every
+   check above, so the corpus acceptance report measures the engine, not
+   this deployment's config.
 9. **Substitute the selections** into the condition tree, then **rename
    fields** through the taxonomy mapping. A field with no mapping keeps its
    name, which is what a source that already speaks Sigma field names needs.
+   A field that then differs only in case from a taxonomy name is
+   `field-case`: the normalizer respells the event's field, so the rule
+   could never match. See `docs/taxonomy.md`.
 
 The result carries the bound tree, the logsource matcher, and the sorted list
 of fields the rule reads.
@@ -62,6 +65,7 @@ of fields the rule reads.
 | `level` | `level` missing or not one of the five Sigma levels | Author error; the alerts table needs a severity |
 | `duplicate-id` | Another file already claimed the id | Author error; names both paths |
 | `no-taxonomy` | The logsource is not mapped | Expected; a deployment maps what it ingests |
+| `field-case` | A field differs only in case from a taxonomy name | Author error; fix the spelling or map the field |
 | `condition` | Condition missing, malformed, or naming an undefined selection | Author error |
 | `detection` | The detection block has a shape the compiler does not accept | Author error |
 | `modifier` | Unsupported modifier or an invalid chain | Mostly intended; see `docs/modifiers.md` |

@@ -104,7 +104,7 @@ the rule's spelling to the one the normalizer produces.
 ## What the case folding costs
 
 The fold is global: it applies to every event, whatever its logsource, and
-the taxonomy now names about 200 fields. Three consequences follow.
+the taxonomy now names about 200 fields. Four consequences follow.
 
 - The loader refuses a taxonomy in which two names differ only in case, and
   names both files.
@@ -140,7 +140,10 @@ to the wrong events and reports nothing. Three tests stand in the way:
   has a sample in SigmaHQ's `regression_data`, sends the real event through
   the normalizer and v1, and requires exactly the match count SigmaHQ
   states (or at least one match where it states none). It
-  also requires pySigma to give the same verdict on every event. Nothing
+  also asks pySigma for a verdict on every event and fails on a difference,
+  unless pySigma refuses the rule under a code in
+  `test/fuzz/KNOWN_DIVERGENCES.md` or the difference is a gap listed there.
+  The counts for the last run are in `docs/corpus-acceptance.md`. Nothing
   stamps the match criteria on the event, so a wrong channel, a wrong event
   id, or a wrong rename fails here. This is how the Defender renames were
   found.
