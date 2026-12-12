@@ -380,3 +380,19 @@ func TestRollbackTakesEffectWithin30Seconds(t *testing.T) {
 	cancel()
 	<-errc
 }
+
+// /metrics has no authentication, so the default bind is the loopback
+// interface. Any other interface is an explicit -metrics-addr.
+func TestMetricsAddrDefaultsToLoopback(t *testing.T) {
+	f, err := parseFlags([]string{"-rules", "r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.metricsAddr != "127.0.0.1:9464" || !obs.LoopbackAddr(f.metricsAddr) {
+		t.Fatalf("default -metrics-addr %q, want 127.0.0.1:9464", f.metricsAddr)
+	}
+	f, err = parseFlags([]string{"-rules", "r", "-metrics-addr", "0.0.0.0:9464"})
+	if err != nil || f.metricsAddr != "0.0.0.0:9464" {
+		t.Fatalf("explicit -metrics-addr lost: %q, %v", f.metricsAddr, err)
+	}
+}

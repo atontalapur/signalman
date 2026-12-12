@@ -8,6 +8,7 @@ import (
 
 	"github.com/atontalapur/signalman/internal/engine/v1"
 	"github.com/atontalapur/signalman/internal/event"
+	"github.com/atontalapur/signalman/internal/explain"
 	"github.com/atontalapur/signalman/internal/sigma"
 )
 
@@ -69,7 +70,7 @@ func cmdNoise(args []string, stdout, stderr io.Writer) int {
 	if len(samples) > 0 {
 		fmt.Fprintf(stdout, "samples   first %d of %d, in corpus order\n", len(samples), matches)
 		for _, s := range samples {
-			fmt.Fprintf(stdout, "  %s:%d  %s\n", s.File, s.Line, sampleText(s.Event.Raw))
+			fmt.Fprintf(stdout, "  %s:%d  %s\n", s.File, s.Line, explain.Escape(sampleText(s.Event.Raw)))
 		}
 	}
 	if exceeded {

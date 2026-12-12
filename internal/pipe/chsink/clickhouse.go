@@ -11,6 +11,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/atontalapur/signalman/internal/backend/ch"
 	"github.com/atontalapur/signalman/internal/broker"
 	"github.com/atontalapur/signalman/internal/engine/v1"
 	"github.com/atontalapur/signalman/internal/engine/v2"
@@ -144,8 +145,12 @@ var _ Inserter = (*ClickHouse)(nil)
 
 // Open connects with a clickhouse-go DSN, such as
 // clickhouse://user:pass@localhost:9000/signalman, and pings. table is the
-// table to insert into, normally "alerts".
+// table to insert into, normally "alerts"; it is checked as ch checks every
+// table name, because insertQuery writes it into the statement as it stands.
 func Open(ctx context.Context, dsn, table string) (*ClickHouse, error) {
+	if err := ch.CheckTable(table); err != nil {
+		return nil, err
+	}
 	conn, err := openConn(ctx, dsn)
 	if err != nil {
 		return nil, err

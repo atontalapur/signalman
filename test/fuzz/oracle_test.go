@@ -53,6 +53,8 @@ func TestKnownSignalmanLoadDivergences(t *testing.T) {
 		// windash above five dash positions, or any chain over 4096
 		// variants: a load-time budget, keyed on match.ErrFanOut.
 		{"fan-out budget", &sigma.LoadError{Code: sigma.CodeModifier, Err: fmt.Errorf("%w: %w", match.ErrUnsupportedModifier, match.ErrFanOut)}, true},
+		// A |re pattern over match.MaxRegexProgram instructions.
+		{"regex program budget", &sigma.LoadError{Code: sigma.CodeModifier, Err: fmt.Errorf("%w: %w", match.ErrUnsupportedModifier, match.ErrRegexTooLarge)}, true},
 		{"modifier without the budget", &sigma.LoadError{Code: sigma.CodeModifier, Err: match.ErrUnsupportedModifier}, false},
 		{"budget text without the sentinel", loadErr(sigma.CodeModifier, "windash: 6 dash positions exceeds the limit of 5"), false},
 		// A loaded rule whose logsource then fails to resolve means the
