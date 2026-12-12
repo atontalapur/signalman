@@ -129,6 +129,12 @@ passes. `govulncheck` in `make check` is the regression test.
 Fix. `b6b0dae`: `toolchain go1.27.4` in `go.mod`. CI reads the Go version
 from `go.mod`.
 
+Update, 2026-12-12. `govulncheck` reported four more standard-library
+advisories against go1.27.4 (GO-2026-7052, GO-2026-7051, GO-2026-7049 in
+`net/http`, GO-2026-7038 in `encoding/json`), all fixed in go1.27.5. The
+toolchain line is now `go1.27.5` and `make check` passes again. None of
+the four was triggered.
+
 ### F2. Unbounded condition binding at rule load (medium)
 
 Impact. A condition may name a selection any number of times, a quantifier
@@ -289,10 +295,10 @@ prefixed where the rule has `|i`:
 | `cmd/signalman/testdata` | 6 | 1 | 1 | 13 | 13 |
 
 The next largest corpus patterns are 603 (`(.){200,}`, twice), 569
-(twice) and 404. The cap is 2000 instructions, twice the largest. It
+(twice) and 404. The cap is 1100 instructions, about ten percent above the largest. It
 admits `.{1000,}`, which costs about half of what `(?:a?){1000}b` does,
 so the worst accepted pattern is still roughly half a second on a 64 KiB
-value. A tighter cap would reject a real SigmaHQ rule.
+value. A cap below 1003 would reject a real SigmaHQ rule.
 
 The other factor. The normalizer drops an event with a string value over
 64 KiB (`MaxValueLen`, `ReasonValueTooLong`), so every value the pipeline
@@ -309,7 +315,7 @@ load before and after with the same `RuleSetV` (`7fcf74579d2c7eb7`,
 The check runs at load, so a verdict still depends only on the event, the
 rule set and the taxonomy. The differential fuzzer lists the budget as a
 known divergence, since pySigma has none. What a user notices: a rule
-with a regex over 2000 instructions no longer loads.
+with a regex over 1100 instructions no longer loads.
 
 Left open. The wildcard matcher has the same shape at a smaller scale (a
 1,000 character literal against a 64 KiB value took 98 ms) and was
