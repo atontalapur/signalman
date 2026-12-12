@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Format follows
 Keep a Changelog; versions follow SemVer. `/ship` appends entries.
 
-## [Unreleased]
+## [0.21.0] - 2026-12-12
 
 ### Added
 
@@ -15,12 +15,15 @@ Keep a Changelog; versions follow SemVer. `/ship` appends entries.
   logsource that spans several channels or event ids.
 - Every Windows entry is compared with SigmaHQ's `tests/thor.yml`, and
   every loaded rule that has a SigmaHQ regression sample is run on its
-  real events through the normalizer, v1, and pySigma (458 rules).
-
+  real events through the normalizer and v1 (458 rules, 497 events). The
+  rule matches its event 483 times. pySigma gives the same verdict on 476
+  of the 497 events, refuses the rule on 20, and 1 is a listed gap.
 - The taxonomy loader refuses a match criterion with no value, a list
   member repeated in another case, and two field names that differ only in
   case. A rule reading a field under a spelling the normalizer never
   produces is rejected with the new code `field-case` (0 corpus rules).
+- Go toolchain 1.27.5, which clears the standard library advisories
+  govulncheck reports against 1.27.3.
 
 ### Changed
 
