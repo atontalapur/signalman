@@ -259,6 +259,12 @@ func TestTaxonomyMatchListIsAnyOf(t *testing.T) {
 	}
 }
 
+// Value: protects=a refused match criterion names its file and key, and 12
+// beside "12" is refused as one value written twice; fails_when=the loader
+// drops the file or key from the error, or keys repeats on the typed value
+// instead of the matcher's text; why_new=the rows asserted only that an
+// error came back and repeated members of one kind only; seam=none;
+// no_claim=the wording of each reason, which is free to change.
 func TestTaxonomyRejectsABadMatchList(t *testing.T) {
 	for name, list := range map[string]string{
 		"empty":                      "[]",
@@ -267,6 +273,7 @@ func TestTaxonomyRejectsABadMatchList(t *testing.T) {
 		"duplicate":                  "[12, 12]",
 		"null":                       "[12, null]",
 		"same value in another case": "[Security, security]",
+		"number and its digits":      `[12, "12"]`,
 		"blank scalar":               "",
 	} {
 		dir := t.TempDir()
@@ -274,8 +281,15 @@ func TestTaxonomyRejectsABadMatchList(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "reg.yml"), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := LoadTaxonomy(dir); err == nil {
+		_, err := LoadTaxonomy(dir)
+		if err == nil {
 			t.Errorf("%s list %s must be a load error", name, list)
+			continue
+		}
+		for _, want := range []string{"reg.yml", "event_id"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: error %q does not name %s", name, err, want)
+			}
 		}
 	}
 }
@@ -311,17 +325,65 @@ func TestTaxonomyRejectsNamesThatDifferOnlyInCase(t *testing.T) {
 // renamed the event's field, and the rule would load and never match.
 func TestLoadRuleRejectsAFieldTheNormalizerRespells(t *testing.T) {
 	tax := loadTax(t)
-	src := []byte("title: t\nid: 6f1f3e2a-0f0b-4a52-9d57-3f1c2b7a9e11\nlevel: low\n" +
-		"logsource:\n  product: windows\n  category: process_creation\n" +
-		"detection:\n  sel:\n    commandline|contains: x\n  condition: sel\n")
-	_, lerr := LoadRuleBytes("r.yml", src, tax)
+	// The second row reads the miscased name as a fieldref target, which
+	// is a field the rule reads just as much as a predicate's own.
+	for _, detection := range []string{
+		"commandline|contains: x",
+		"Image|fieldref: commandline",
+	} {
+		t.Run(detection, func(t *testing.T) {
+			src := []byte("title: t\nid: 6f1f3e2a-0f0b-4a52-9d57-3f1c2b7a9e11\nlevel: low\n" +
+				"logsource:\n  product: windows\n  category: process_creation\n" +
+				"detection:\n  sel:\n    " + detection + "\n  condition: sel\n")
+			_, lerr := LoadRuleBytes("r.yml", src, tax)
+			if lerr == nil {
+				t.Fatal("a rule reading commandline must be rejected: the event field is CommandLine")
+			}
+			if lerr.Code != CodeFieldCase || lerr.RuleID == "" || lerr.Line == 0 {
+				t.Fatalf("rejection = %+v, want code %s with rule id and line", lerr, CodeFieldCase)
+			}
+			if !strings.Contains(lerr.Reason, "commandline") || !strings.Contains(lerr.Reason, "CommandLine") {
+				t.Errorf("reason %q must name both spellings", lerr.Reason)
+			}
+		})
+	}
+}
+
+// A match key is a name the normalizer folds onto as well, not only the
+// event side of a field mapping. An entry that tests channel without mapping
+// Channel leaves a rule reading Channel with a field no event carries.
+//
+// Value: protects=a rule field differing only in case from a match key is
+// rejected as field-case; fails_when=the loader collects the canonical
+// spellings from field mappings alone; why_new=the test above collides with a
+// mapped name, CommandLine, and every shipped entry maps Channel; seam=none;
+// no_claim=that the normalizer folds the same names (internal/pipe owns that).
+func TestLoadRuleRejectsAMatchKeyInAnotherCase(t *testing.T) {
+	dir := t.TempDir()
+	body := "logsource:\n  product: windows\n  service: security\nmatch:\n  channel: Security\nfields: {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "security.yml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tax, err := LoadTaxonomy(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := func(field string) []byte {
+		return []byte("title: t\nid: 6f1f3e2a-0f0b-4a52-9d57-3f1c2b7a9e11\nlevel: low\n" +
+			"logsource:\n  product: windows\n  service: security\n" +
+			"detection:\n  sel:\n    " + field + ": Security\n  condition: sel\n")
+	}
+	_, lerr := LoadRuleBytes("r.yml", rule("Channel"), tax)
 	if lerr == nil {
-		t.Fatal("a rule reading commandline must be rejected: the event field is CommandLine")
+		t.Fatal("a rule reading Channel must be rejected: the event field is channel")
 	}
-	if lerr.Code != CodeFieldCase || lerr.RuleID == "" || lerr.Line == 0 {
-		t.Fatalf("rejection = %+v, want code %s with rule id and line", lerr, CodeFieldCase)
+	if lerr.Code != CodeFieldCase {
+		t.Fatalf("rejection = %+v, want code %s", lerr, CodeFieldCase)
 	}
-	if !strings.Contains(lerr.Reason, "commandline") || !strings.Contains(lerr.Reason, "CommandLine") {
+	if !strings.Contains(lerr.Reason, `"Channel"`) || !strings.Contains(lerr.Reason, `"channel"`) {
 		t.Errorf("reason %q must name both spellings", lerr.Reason)
+	}
+	if _, lerr := LoadRuleBytes("r.yml", rule("channel"), tax); lerr != nil {
+		t.Fatalf("the taxonomy's own spelling must load: %v", lerr)
 	}
 }

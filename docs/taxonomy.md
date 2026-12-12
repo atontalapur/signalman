@@ -118,6 +118,12 @@ the taxonomy now names about 200 fields. Three consequences follow.
   the ledger. Before the Windows entries this applied to about 14 names.
   Fields of non-Windows sources are respelled the same way (`type` arrives
   as `Type`), which a future entry for those sources has to map.
+- Events already stored in ClickHouse keep the spellings of the taxonomy
+  they were normalized under, and the events table records no taxonomy
+  version. `signalman hunt` compiles rules with the current taxonomy, so a
+  hunt over rows written before the name set grew can miss an event whose
+  producer wrote a newly folded name in another case. Replay that window's
+  raw records through the pipeline before hunting across a taxonomy change.
 
 A match criterion with no value is also a load error. It would otherwise
 bind the entry to every event that lacks the field.

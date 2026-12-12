@@ -19,6 +19,7 @@ import (
 
 	"github.com/atontalapur/signalman/internal/broker"
 	"github.com/atontalapur/signalman/internal/engine/v1"
+	"github.com/atontalapur/signalman/internal/engine/v2"
 	"github.com/atontalapur/signalman/internal/event"
 	"github.com/atontalapur/signalman/internal/obs"
 	"github.com/atontalapur/signalman/internal/pipe"
@@ -417,5 +418,80 @@ func TestCorpusRegressionEvents(t *testing.T) {
 		total.rules, total.events, total.matched, total.compared, total.gap, total.refused, fmt.Sprint(unloaded))
 	if total.rules == 0 {
 		t.Fatal("no regression sample reached a loaded rule; the test checked nothing")
+	}
+}
+
+// TestListLogsourceThroughTheNormalizer walks a hand-written event from the
+// wire to a verdict for two shipped entries whose criteria are lists. It
+// needs neither the corpus nor the oracle, so it runs in CI, where
+// TestCorpusRegressionEvents skips.
+//
+// Value: protects=an event on any channel or event id a shipped list
+// criterion names is admitted through the normalizer, and any other gets one
+// false verdict; fails_when=the normalizer's decoded value or field spelling
+// stops meeting the list matcher, or a member is lost from the entry;
+// why_new=the matcher test builds its events by hand and the corpus test
+// skips in CI; seam=none; no_claim=pySigma agreement, and entries
+// other than registry_event and ps_script.
+func TestListLogsourceThroughTheNormalizer(t *testing.T) {
+	tax, err := taxonomy(taxonomyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	norm := pipe.NewNormalizer(tax, pipe.NormalizeConfig{}, obs.New(prometheus.NewRegistry()))
+	const (
+		sysmon = "Microsoft-Windows-Sysmon/Operational"
+		ps     = "Microsoft-Windows-PowerShell/Operational"
+		psCore = "PowerShellCore/Operational"
+	)
+	rule := func(category, field string) string {
+		return "title: t\nid: 6f1f3e2a-0f0b-4a52-9d57-3f1c2b7a9e11\nlevel: low\n" +
+			"logsource:\n  product: windows\n  category: " + category + "\n" +
+			"detection:\n  sel:\n    " + field + "|contains: needle\n  condition: sel\n"
+	}
+	cases := []struct {
+		name     string
+		category string
+		field    string
+		channel  string
+		eventID  int64
+		want     bool
+	}{
+		{"registry 12", "registry_event", "TargetObject", sysmon, 12, true},
+		{"registry 13", "registry_event", "TargetObject", sysmon, 13, true},
+		{"registry 14", "registry_event", "TargetObject", sysmon, 14, true},
+		{"registry channel in another case", "registry_event", "TargetObject", strings.ToUpper(sysmon), 13, true},
+		{"file event is not a registry event", "registry_event", "TargetObject", sysmon, 11, false},
+		{"registry id on another channel", "registry_event", "TargetObject", "Security", 13, false},
+		{"script block on Windows PowerShell", "ps_script", "ScriptBlockText", ps, 4104, true},
+		{"script block on PowerShell Core", "ps_script", "ScriptBlockText", psCore, 4104, true},
+		{"module log is not a script block", "ps_script", "ScriptBlockText", psCore, 4103, false},
+		{"script block id on the classic channel", "ps_script", "ScriptBlockText", "Windows PowerShell", 4104, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r, lerr := sigma.LoadRuleBytes("r.yml", []byte(rule(c.category, c.field)), tax)
+			if lerr != nil {
+				t.Fatal(lerr)
+			}
+			eng := v1.New(&sigma.RuleSet{Rules: []sigma.Rule{*r}, TaxonomyV: tax.Version})
+			ev := wireEvent(t, norm, Fields{"EventID": c.eventID, "Channel": c.channel, c.field: "a needle here"})
+			verdicts := eng.Evaluate(ev)
+			if len(verdicts) != 1 {
+				t.Fatalf("%d verdicts for one rule, want exactly one", len(verdicts))
+			}
+			if verdicts[0].Matched != c.want {
+				t.Errorf("matched = %v, want %v", verdicts[0].Matched, c.want)
+			}
+			// v2 compiles the list criterion into its own logsource
+			// predicate and prefilter key, so it is held to v1 here.
+			fast := v2.New(&sigma.RuleSet{Rules: []sigma.Rule{*r}, TaxonomyV: tax.Version}).Evaluate(ev)
+			if len(fast) != 1 {
+				t.Fatalf("v2: %d verdicts for one rule, want exactly one", len(fast))
+			}
+			if fast[0].Matched != verdicts[0].Matched {
+				t.Errorf("v2 matched = %v, v1 matched = %v", fast[0].Matched, verdicts[0].Matched)
+			}
+		})
 	}
 }
