@@ -32,6 +32,28 @@ Keep a Changelog; versions follow SemVer. `/ship` appends entries.
   unbound because nothing in the pinned corpus can verify a binding for
   them. `docs/corpus-acceptance.md` lists each with its reason.
 
+### Security
+
+Fixes from the security review (SIG-48). `SECURITY_REVIEW.md` has the
+threat model and the evidence for each finding.
+
+- A rule whose condition binds past 8 MiB is rejected at load. A 4.6 KB
+  rule could bind to 54.9 MB.
+- A `|re` pattern that compiles past 1100 instructions is rejected at
+  load, with the field's line. The largest pattern in the SigmaHQ corpus
+  compiles to 1003.
+- `-metrics-addr` defaults to loopback in `signalmand`, `signalman-sink`
+  and `differ`, and the metrics server has read, write and idle timeouts.
+  A Prometheus on another host, or in a container on Linux Docker Engine,
+  needs the flag set.
+- The compose stack publishes its ports on 127.0.0.1 only.
+- The alert lane checks its `-table` name before building the INSERT.
+- `explain` and `noise` escape terminal control characters from rule text
+  and event values.
+- `scripts/jira_sync.py` requires an https site and refuses cross-origin
+  redirects, so the token stays on the Jira host.
+- certifi 2026.11.20 in the fuzz oracle lockfile.
+
 ## [0.20.0] - 2026-11-08
 
 ### Added
