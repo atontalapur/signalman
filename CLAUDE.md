@@ -74,11 +74,11 @@ Use these at these moments. Do not improvise the workflow they cover.
 | A plan file exists and coding is about to start | `/plan-eng-review` (architecture, data flow, edge cases). `/autoplan` when you want all reviews with auto-decisions. |
 | Executing a plan task by task | `superpowers:subagent-driven-development` or `superpowers:executing-plans` |
 | Writing any code | `superpowers:test-driven-development` |
-| A test fails, a fuzzer finds a crasher, a digest diverges | `/investigate`. No fix without a root cause. |
+| A test fails, a fuzzer finds a crasher, a digest diverges | `superpowers:systematic-debugging`. No fix without a root cause. |
 | Before opening a PR | `/review` on the diff |
-| Opening the PR | `/ship`. It runs `make check`, bumps `VERSION`, updates `CHANGELOG.md`, pushes, creates the PR. Do not `gh pr create` by hand. |
+| Opening the PR | `/gstack-ship`. It runs `make check`, bumps `VERSION`, updates `CHANGELOG.md`, pushes, creates the PR. Do not `gh pr create` by hand. |
 | After a PR merges | `/document-release` to sync README, CLAUDE.md, CHANGELOG with what shipped |
-| Touching CI, secrets, the Jira token, or `scripts/` that call external APIs | `/cso` |
+| Touching CI, secrets, the Jira token, or `scripts/` that call external APIs | `/security-review` on the branch diff |
 | Anything touching `deploy/`, Docker volumes, or `git` history | `/careful` first |
 | End of a sprint (every two weeks per `docs/backlog.yml`) | `/retro`, then `/health` |
 | Filing a new story or splitting one | `/spec`, then add it to `docs/backlog.yml` and run `make check-backlog` |
