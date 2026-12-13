@@ -1,0 +1,13 @@
+logsource:
+  product: windows
+  category: file_change
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 2
+fields:
+  EventID: event_id
+  Channel: channel
+  Image: Image
+  TargetFilename: TargetFilename
+  PreviousCreationUtcTime: PreviousCreationUtcTime
+  CreationUtcTime: CreationUtcTime

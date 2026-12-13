@@ -1,0 +1,15 @@
+logsource:
+  product: windows
+  category: registry_delete
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 12
+  EventType:
+    - DeleteKey
+    - DeleteValue
+fields:
+  EventID: event_id
+  Channel: channel
+  Image: Image
+  TargetObject: TargetObject
+  EventType: EventType

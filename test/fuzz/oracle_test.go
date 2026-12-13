@@ -47,6 +47,7 @@ func TestKnownSignalmanLoadDivergences(t *testing.T) {
 		want bool
 	}{
 		{"no taxonomy", loadErr(sigma.CodeNoTaxonomy, "no taxonomy entry"), true},
+		{"field case", loadErr(sigma.CodeFieldCase, "field differs only in case"), true},
 		{"aggregation", loadErr(sigma.CodeAggregation, "aggregation is not supported"), true},
 		{"missing id", loadErr(sigma.CodeMissingID, "rule has no id"), true},
 		{"regexp syntax", &sigma.LoadError{Code: sigma.CodeDetection, Err: &syntax.Error{Code: syntax.ErrMissingBracket}}, true},

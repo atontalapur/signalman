@@ -1,0 +1,17 @@
+logsource:
+  product: windows
+  category: create_remote_thread
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 8
+fields:
+  EventID: event_id
+  Channel: channel
+  SourceImage: SourceImage
+  TargetImage: TargetImage
+  StartFunction: StartFunction
+  StartModule: StartModule
+  SourceParentImage: SourceParentImage
+  StartAddress: StartAddress
+  TargetParentProcessId: TargetParentProcessId
+  SourceCommandLine: SourceCommandLine

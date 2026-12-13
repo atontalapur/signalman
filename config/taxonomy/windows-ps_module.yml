@@ -1,0 +1,13 @@
+logsource:
+  product: windows
+  category: ps_module
+match:
+  channel:
+    - Microsoft-Windows-PowerShell/Operational
+    - PowerShellCore/Operational
+  event_id: 4103
+fields:
+  EventID: event_id
+  Channel: channel
+  Payload: Payload
+  ContextInfo: ContextInfo

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/atontalapur/signalman/internal/event"
 	"github.com/atontalapur/signalman/internal/sigma/ast"
@@ -42,6 +43,9 @@ type Taxonomy struct {
 	// change what a rule matches.
 	Version string
 	entries []TaxonomyEntry
+	// canon maps a lowercased field name to the one spelling the taxonomy
+	// uses for it.
+	canon map[string]string
 }
 
 type taxonomyFile struct {
@@ -100,7 +104,7 @@ func LoadTaxonomy(dir string) (*Taxonomy, error) {
 
 		m := make(map[string]event.Value, len(f.Match))
 		for k, v := range f.Match {
-			val, err := toValue(v)
+			val, err := matchValue(v)
 			if err != nil {
 				return nil, fmt.Errorf("%s: match %q: %w", p, k, err)
 			}
@@ -113,8 +117,83 @@ func LoadTaxonomy(dir string) (*Taxonomy, error) {
 			Path:      p,
 		})
 	}
+	// The normalizer folds field-name case onto these spellings, so two
+	// that differ only in case would leave one of them unreadable.
+	t.canon = map[string]string{}
+	from := map[string]string{}
+	for i := range t.entries {
+		e := &t.entries[i]
+		names := make([]string, 0, len(e.Match)+len(e.Fields))
+		for k := range e.Match {
+			names = append(names, k)
+		}
+		for _, v := range e.Fields {
+			names = append(names, v)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			low := strings.ToLower(name)
+			if prev, ok := t.canon[low]; ok && prev != name {
+				return nil, fmt.Errorf("field names %q in %s and %q in %s differ only in case", prev, from[low], name, e.Path)
+			}
+			t.canon[low] = name
+			from[low] = e.Path
+		}
+	}
 	t.Version = hex.EncodeToString(h.Sum(nil))[:16]
 	return t, nil
+}
+
+// Respelled reports the taxonomy's spelling of name when it differs from
+// name only in case. An event never carries such a name: the normalizer has
+// already renamed it.
+func (t *Taxonomy) Respelled(name string) (string, bool) {
+	c, ok := t.canon[strings.ToLower(name)]
+	return c, ok && c != name
+}
+
+// matchValue reads one match criterion: a scalar, or a list of scalars
+// meaning any one of them. The list is how a logsource that spans several
+// channels or event ids is written, and it is held as a list Value so the
+// entry keeps one value per key. A blank value, and a list that is empty,
+// repeats a member in any case, or holds a null or anything that is not a
+// scalar, is refused: each of those is a typo that would otherwise change
+// which events a rule sees. A blank value in particular would match every
+// event that lacks the field.
+func matchValue(x any) (event.Value, error) {
+	list, ok := x.([]any)
+	if !ok {
+		v, err := toValue(x)
+		if err == nil && v.Kind == event.KindNull {
+			return event.Value{}, fmt.Errorf("no value")
+		}
+		return v, err
+	}
+	if len(list) == 0 {
+		return event.Value{}, fmt.Errorf("empty list")
+	}
+	vals := make([]event.Value, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	for _, item := range list {
+		v, err := toValue(item)
+		if err != nil {
+			return event.Value{}, err
+		}
+		text, ok := v.Text()
+		if !ok {
+			return event.Value{}, fmt.Errorf("a list member must be a string, a number or a bool")
+		}
+		// Matching ignores case, so two members that differ only in case
+		// are one criterion written twice.
+		// The fold is the matcher's own, so "repeated" means exactly what
+		// the matcher would treat as the same value.
+		if seen[match.Fold(text)] {
+			return event.Value{}, fmt.Errorf("list repeats %q", text)
+		}
+		seen[match.Fold(text)] = true
+		vals = append(vals, v)
+	}
+	return event.List(vals...), nil
 }
 
 // Resolve finds the entry for a rule's logsource. All three components must
@@ -177,15 +256,19 @@ func (t *Taxonomy) MatcherFor(e *TaxonomyEntry) LogSourceMatcher {
 
 	kids := make([]ast.Node, 0, len(keys))
 	for _, k := range keys {
-		v := e.Match[k]
-		m, err := match.Build(nil, []event.Value{v})
+		// A list criterion is the same OR a list of values is in a
+		// detection, so it is built the same way.
+		vals := []event.Value{e.Match[k]}
+		if vals[0].Kind == event.KindList {
+			vals = vals[0].L
+		}
+		m, err := match.Build(nil, vals)
 		if err != nil {
 			// Build with no modifiers on a scalar cannot fail. A panic here
 			// would mean the taxonomy carries a value kind toValue accepted
 			// and Build did not, which is a programming error, not bad input.
 			panic(fmt.Sprintf("taxonomy match %q: %v", k, err))
 		}
-		vals := []event.Value{v}
 		kids = append(kids, &ast.Pred{
 			Field: k, Desc: describe(k, vals), Key: predKey(nil, vals), M: m, Vals: vals,
 		})

@@ -68,6 +68,13 @@ generated field cannot push the event out of the logsource its rule
 declares. A logsource mismatch is a correct `false` verdict in Signalman and
 an unrepresentable state in the oracle.
 
+### A field the normalizer respells
+
+Signalman rejects a rule that reads a field under a spelling differing only
+in case from a taxonomy name (`field-case`): the normalizer has renamed the
+event's field to the taxonomy's spelling, so the rule could never match.
+pySigma has no normalizer and no taxonomy, and converts the rule.
+
 ### A rule with no id
 
 Signalman requires an `id`; pySigma does not. Verdicts are keyed on the rule
@@ -311,6 +318,22 @@ recognizes the shape instead of reporting a decision as a bug. Only under
 `base64offset`, and only outside string literals: SQL writes a `'` in a
 value as `''`, so a value such as `a='` used to read as an empty comparison
 and suppress a real mismatch.
+
+### A rule value that is a YAML boolean
+
+`HasFullTrust: true` reaches the sqlite backend as `HasFullTrust=true`,
+and SQLite's `true` is the integer 1. The oracle's columns have `TEXT`
+affinity, so the event's `"true"` never equals it and the oracle answers
+false. Signalman compares the boolean's text form, which is what the
+event carries. SigmaHQ's own regression sample for rule `e54279c7` expects
+a match, which is the verdict Signalman gives.
+
+The generative fuzzer writes only string rule values, so it cannot reach
+this. `TestCorpusRegressionEvents` can, and counts such a case as a gap
+when the rule's bound tree holds a boolean value (`readsBool`) and the rule
+is listed by id in `boolGapRules`. A rule is added to that list by hand,
+so a new disagreement is not excused only because a boolean is present. Signalman's verdict is still held to
+SigmaHQ's expected match count.
 
 ## The bridge cannot express the case
 

@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  service: ntlm
+match:
+  channel: Microsoft-Windows-NTLM/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  TargetName: TargetName
+  WorkstationName: WorkstationName

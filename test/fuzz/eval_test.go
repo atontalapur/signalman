@@ -94,6 +94,56 @@ func TestBuildEvent(t *testing.T) {
 	}
 }
 
+// A list criterion means any one of its members, and a real event carries
+// one. The fuzzer stamps the criteria on every event it builds, so a stamped
+// list would hand both engines an event no producer sends.
+//
+// Value: protects=buildEvent stamps one scalar member of a list criterion and
+// the entry's own logsource test admits the result; fails_when=buildEvent
+// copies the list onto the event or stamps a value outside it; why_new=
+// TestBuildEvent stamps a scalar criterion only; seam=none; no_claim=which
+// member is stamped, and that the other members are ever exercised.
+func TestBuildEventStampsOneMemberOfAListCriterion(t *testing.T) {
+	tax, err := taxonomy(taxonomyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		ls  sigma.LogSource
+		key string
+	}{
+		{sigma.LogSource{Product: "windows", Category: "registry_event"}, "event_id"},
+		{sigma.LogSource{Product: "windows", Category: "ps_script"}, "channel"},
+	} {
+		entry, ok := tax.Resolve(c.ls)
+		if !ok {
+			t.Fatalf("%s: no entry", c.ls)
+		}
+		want := entry.Match[c.key]
+		if want.Kind != event.KindList {
+			t.Fatalf("%s: %s is no longer a list criterion; pick another entry", c.ls, c.key)
+		}
+		ev := buildEvent(entry, Fields{c.key: "attacker-controlled-value"})
+		got := ev.Fields[c.key]
+		if got.Kind == event.KindList {
+			t.Errorf("%s: %s was stamped as the whole list", c.ls, c.key)
+		}
+		gotText, _ := got.Text()
+		member := false
+		for _, m := range want.L {
+			if text, _ := m.Text(); m.Kind == got.Kind && text == gotText {
+				member = true
+			}
+		}
+		if !member {
+			t.Errorf("%s: %s was stamped %q, which is not a member of the criterion", c.ls, c.key, gotText)
+		}
+		if !tax.MatcherFor(entry).Matches(ev) {
+			t.Errorf("%s: the logsource test does not admit the stamped event", c.ls)
+		}
+	}
+}
+
 func TestDeclaredLogSource(t *testing.T) {
 	rule := `title: t
 logsource:

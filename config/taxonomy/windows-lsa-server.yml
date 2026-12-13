@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  service: lsa-server
+match:
+  channel: Microsoft-Windows-LSA/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  TargetUserSid: TargetUserSid
+  SidList: SidList

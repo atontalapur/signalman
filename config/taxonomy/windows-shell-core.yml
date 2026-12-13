@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  service: shell-core
+match:
+  channel: Microsoft-Windows-Shell-Core/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  Name: Name
+  AppID: AppID

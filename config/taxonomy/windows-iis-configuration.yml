@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  service: iis-configuration
+match:
+  channel: Microsoft-IIS-Configuration/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  Configuration: Configuration
+  NewValue: NewValue
+  OldValue: OldValue

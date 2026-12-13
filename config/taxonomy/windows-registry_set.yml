@@ -1,0 +1,14 @@
+logsource:
+  product: windows
+  category: registry_set
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 13
+fields:
+  EventID: event_id
+  Channel: channel
+  EventType: EventType
+  Image: Image
+  TargetObject: TargetObject
+  Details: Details
+  User: User

@@ -1,0 +1,12 @@
+logsource:
+  product: windows
+  category: registry_add
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 12
+  EventType: CreateKey
+fields:
+  EventID: event_id
+  Channel: channel
+  TargetObject: TargetObject
+  EventType: EventType

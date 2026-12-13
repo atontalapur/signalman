@@ -1,0 +1,12 @@
+logsource:
+  product: windows
+  category: file_delete
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 23
+fields:
+  EventID: event_id
+  Channel: channel
+  TargetFilename: TargetFilename
+  Image: Image
+  User: User

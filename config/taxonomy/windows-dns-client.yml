@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: dns-client
+match:
+  channel: Microsoft-Windows-DNS Client Events/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  QueryName: QueryName

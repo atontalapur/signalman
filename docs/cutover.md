@@ -185,6 +185,13 @@ Redpanda under production load.
 | G5 Rollback game day | Deliberately roll back to v1 at full traffic, during business hours, and roll forward again. Measure both. | |
 | G6 Retirement | 14 days at 100% with zero divergence, plus a successful game day. v1 is removed from the serving path and the shadow lane is torn down. | |
 
+The G0 date is backed by a run on the 1,236-rule set under taxonomy
+`33c005fb8a7c69be`. The taxonomy is now `d3033188e63aaadc` and the `rules`
+tree loads 2,405 rules. Those are digest-equal on the corpus replay
+(`docs/results.md`), but the G0 run itself (the full replay and 1e8 fuzzer
+executions) has not been repeated on the new rule set and should be before
+G1.
+
 ## Retirement criteria
 
 Written before G4, as the spec requires, so that "safe enough" is decided

@@ -1,0 +1,13 @@
+logsource:
+  product: windows
+  category: create_stream_hash
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 15
+fields:
+  EventID: event_id
+  Channel: channel
+  Image: Image
+  TargetFilename: TargetFilename
+  Contents: Contents
+  Hash: Hash

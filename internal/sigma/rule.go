@@ -60,6 +60,9 @@ const (
 	CodeDetection   = "detection"
 	CodeModifier    = "modifier"
 	CodeAggregation = "aggregation"
+	// CodeFieldCase rejects a rule that reads a field under a spelling the
+	// normalizer never produces. See docs/taxonomy.md.
+	CodeFieldCase = "field-case"
 )
 
 // LoadError is a structured rejection. Every rejection is reported, counted,
@@ -230,6 +233,13 @@ func LoadRuleBytes(path string, src []byte, tax *Taxonomy) (*Rule, *LoadError) {
 	renamed, fields, err := rename(bind(cond, sels), entry.Fields)
 	if err != nil {
 		return nil, fail(CodeDetection, err.Error(), keyLine(src, "detection:"))
+	}
+	for _, f := range fields {
+		if c, ok := tax.Respelled(f); ok {
+			return nil, fail(CodeFieldCase, fmt.Sprintf(
+				"field %q differs only in case from %q, the spelling every event carries; write %q or map it in the taxonomy entry for %s",
+				f, c, c, ls), keyLine(src, "detection:"))
+		}
 	}
 	named := make(map[string]ast.Node, len(names))
 	for _, name := range names {

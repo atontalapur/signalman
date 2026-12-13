@@ -1,0 +1,12 @@
+logsource:
+  product: windows
+  service: smbserver-connectivity
+match:
+  channel: Microsoft-Windows-SMBServer/Connectivity
+fields:
+  EventID: event_id
+  Channel: channel
+  ClientAddress: ClientAddress
+  ShareName: ShareName
+  SigningUsed: SigningUsed
+  EncyptionUsed: EncyptionUsed

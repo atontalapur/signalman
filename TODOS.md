@@ -12,6 +12,14 @@ Engineering debt too small for a Jira story. Stories live in `docs/backlog.yml`.
 **Priority:** P4
 **Depends on:** Plan A Task 13
 
+### Fetch the SigmaHQ corpus in CI
+**What:** `TestShippedTaxonomyAgreesWithSigmaHQ`, `TestCorpusRuleFieldsSurviveTheNormalizer` and `TestCorpusRegressionEvents` skip when `corpora/sigmahq` is absent, which is always in CI. Clone it at the pinned commit `2e8fd89` in the `go` job and fail under `CI=true` when it is missing.
+**Why:** In CI only `TestShippedTaxonomyBindings` guards the 58 Windows entries, and it pins channels, event ids and a few renames. A wrong rename outside that table, or a rule regression on a real event, is caught only on a machine with the corpus.
+**Context:** From the Windows taxonomy review (S-19). Touches `.github/workflows/ci.yml`, so run `/cso` first. The clone is about 3,800 rule files plus `regression_data`; a shallow fetch of one commit keeps it small. Also add a rule on a list-criterion logsource (`registry_event`) to the v2 harness fixtures so v1/v2 agreement on a list matcher runs without the corpus.
+**Effort:** S
+**Priority:** P2
+**Depends on:** nothing
+
 ### Revisit the event.Value layout
 **What:** `event.Value` is 64 bytes with every payload slot present. Options from the SIG-13 review: fold `I` and `B` into one slot, move `L` behind a pointer.
 **Why:** The allocation half of the original entry is settled. v2 (SIG-40) never calls `Value.Text` on its hot path: each field is folded once per event with `match.AppendFold` and `strconv.AppendInt` into a reused arena, and the common wildcard shapes compare bytes (`match.Folded`). v2 is at 0 allocs/event on the corpus (`docs/results.md`). What is left is size, which costs copies and cache, not allocations.

@@ -37,6 +37,135 @@ is asserted by `TestCorpusEveryRuleIsAcceptedOrRejectedWithAReason`, and it
 is the property that matters: there is no third outcome where a rule is
 quietly not evaluated.
 
+## Run of 2026-12-08: the taxonomy covers Windows
+
+- Corpus commit `2e8fd89f82d9104c1b30321a307254ddeea17de2`, unchanged
+- Taxonomy `d3033188e63aaadc` (`config/taxonomy/`, 61 logsources)
+- Rule set `9ec4a58fadb53e7e` for the `rules` tree
+
+| Tree | Files | Accepted before | Accepted | `modifier` | `no-taxonomy` |
+|---|---|---|---|---|---|
+| `rules` | 3144 | 1236 (39.3%) | 2405 (76.5%) | 1 | 738 |
+| `rules-emerging-threats` | 473 | 176 (37.2%) | 321 (67.9%) | 2 | 150 |
+| `rules-threat-hunting` | 140 | 66 (47.1%) | 121 (86.4%) | 0 | 19 |
+| `rules-compliance` | 3 | 0 | 0 | 0 | 3 |
+| Live total | 3760 | 1478 (39.3%) | 2847 (75.7%) | 3 | 910 |
+
+The sections below this one describe the 2026-09-21 run and keep its
+numbers. What changed is the taxonomy: 58 entries were added, every one a
+Windows logsource (or, for `antivirus`, a category SigmaHQ binds to Windows
+Defender events), and the loader accepts a list as a match criterion.
+
+All 913 rejections still carry a code, a rule id, and a line number. Three
+are `modifier` (two `expand`, one `fieldref` beside `contains`, as below).
+The other 910 are `no-taxonomy`, and each is left unbound on purpose.
+
+### What an entry had to pass
+
+An entry was added only if SigmaHQ's `tests/thor.yml`, at the pinned
+commit, binds the same logsource, and the entry's channels and event ids
+equal that binding. Then every loaded rule with a sample in SigmaHQ's
+`regression_data` was run on its real events: 458 rules, 497 events, 483
+matched, every rule reaching the match count SigmaHQ expects. On those
+events pySigma gave the same verdict 476 times, refused 20 under codes
+already in `KNOWN_DIVERGENCES.md`, and differed once, on a YAML boolean
+rule value its SQLite backend cannot compare (recorded there). See
+`docs/taxonomy.md`.
+
+What this does not show: 2389 of the 2847 loaded rules have no sample
+event, so for them the binding rests on the logsource check and on the
+rules of the same logsource that do have samples.
+
+### Logsources left unbound
+
+| Logsource | Rules | Why it is not bound |
+|---|---|---|
+| product `linux`, category `process_creation` | 144 | endpoint telemetry with no channel/event id; no reference binding or sample events in the corpus |
+| category `webserver` | 86 | generic category any vendor can emit; no membership field, and its keyword rules would search every event |
+| product `macos`, category `process_creation` | 70 | endpoint telemetry with no channel/event id; no reference binding or sample events in the corpus |
+| product `aws`, service `cloudtrail` | 56 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| category `proxy` | 56 | generic category any vendor can emit; no membership field, and its keyword rules would search every event |
+| product `linux`, service `auditd` | 54 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `azure`, service `auditlogs` | 44 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `azure`, service `activitylogs` | 35 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `opencanary`, category `application` | 24 | application log; no membership field and no admitted source |
+| product `okta`, service `okta` | 23 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `azure`, service `signinlogs` | 19 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `azure`, service `riskdetection` | 19 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `linux`, category `file_event` | 18 | endpoint telemetry with no channel/event id; no reference binding or sample events in the corpus |
+| product `rpc_firewall`, category `application` | 17 | application log; no membership field and no admitted source |
+| product `linux` | 16 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `gcp`, service `gcp.audit` | 16 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `github`, service `audit` | 15 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `bitbucket`, service `audit` | 14 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `windows`, category `file_access` | 13 | ETW kernel file provider, not Sysmon; SigmaHQ's THOR config has no binding to check against |
+| product `m365`, service `threat_management` | 13 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `cisco`, service `aaa` | 13 | network device log; no membership field and no admitted source |
+| category `dns` | 11 | generic category any vendor can emit; no membership field, and its keyword rules would search every event |
+| product `kubernetes`, category `application`, service `audit` | 10 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `zeek`, service `smb_files` | 7 | network device log; no membership field and no admitted source |
+| product `gcp`, service `google_workspace.admin` | 7 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `fortigate`, service `event` | 7 | network device log; no membership field and no admitted source |
+| product `azure`, service `pim` | 7 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `m365`, service `audit` | 6 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `kubernetes`, service `audit` | 6 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `zeek`, service `http` | 5 | network device log; no membership field and no admitted source |
+| product `zeek`, service `dns` | 5 | network device log; no membership field and no admitted source |
+| product `macos`, category `file_event` | 5 | endpoint telemetry with no channel/event id; no reference binding or sample events in the corpus |
+| product `linux`, category `network_connection` | 5 | endpoint telemetry with no channel/event id; no reference binding or sample events in the corpus |
+| product `jvm`, category `application` | 5 | application log; no membership field and no admitted source |
+| product `zeek`, service `dce_rpc` | 4 | network device log; no membership field and no admitted source |
+| product `linux`, service `sshd` | 3 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `gcp`, service `google_workspace.login` | 3 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `windows`, category `file_rename` | 2 | ETW kernel file provider, not Sysmon; SigmaHQ's THOR config has no binding to check against |
+| product `windows`, service `dns-server` | 2 | channel is not in SigmaHQ's THOR config, so the name would be unchecked |
+| product `spring`, category `application` | 2 | application log; no membership field and no admitted source |
+| product `qualys` | 2 | application log; no membership field and no admitted source |
+| product `onelogin`, service `onelogin.events` | 2 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `linux`, service `syslog` | 2 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| category `firewall` | 2 | generic category any vendor can emit; no membership field, and its keyword rules would search every event |
+| service `apache` | 2 | generic category any vendor can emit; no membership field, and its keyword rules would search every event |
+| product `zeek`, service `x509` | 1 | network device log; no membership field and no admitted source |
+| product `zeek`, service `rdp` | 1 | network device log; no membership field and no admitted source |
+| product `zeek`, service `kerberos` | 1 | network device log; no membership field and no admitted source |
+| product `windows`, service `microsoft-servicebus-client` | 1 | channel is not in SigmaHQ's THOR config, so the name would be unchecked |
+| product `windows`, service `driver-framework` | 1 | channel is not in SigmaHQ's THOR config, so the name would be unchecked |
+| product `windows`, service `dns-server-analytic` | 1 | channel is not in SigmaHQ's THOR config, so the name would be unchecked |
+| product `windows` | 1 | names no channel, so there is no membership test to write |
+| product `velocity`, category `application` | 1 | application log; no membership field and no admitted source |
+| product `sql`, category `application` | 1 | application log; no membership field and no admitted source |
+| product `ruby_on_rails`, category `application` | 1 | application log; no membership field and no admitted source |
+| product `python`, category `application` | 1 | application log; no membership field and no admitted source |
+| product `paloalto`, category `file_event`, service `globalprotect` | 1 | network device log; no membership field and no admitted source |
+| product `paloalto`, category `appliance`, service `globalprotect` | 1 | network device log; no membership field and no admitted source |
+| product `nodejs`, category `application` | 1 | application log; no membership field and no admitted source |
+| product `m365`, service `threat_detection` | 1 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `m365`, service `exchange` | 1 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `linux`, service `vsftpd` | 1 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `linux`, service `sudo` | 1 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `linux`, service `guacamole` | 1 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `linux`, service `cron` | 1 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `linux`, service `clamav` | 1 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `linux`, service `auth` | 1 | syslog or auditd text records; no membership field, and keyword rules would search every event |
+| product `juniper`, service `bgp` | 1 | network device log; no membership field and no admitted source |
+| product `huawei`, service `bgp` | 1 | network device log; no membership field and no admitted source |
+| product `fortios`, service `sslvpnd` | 1 | network device log; no membership field and no admitted source |
+| product `django`, category `application` | 1 | application log; no membership field and no admitted source |
+| product `cisco`, service `syslog` | 1 | network device log; no membership field and no admitted source |
+| product `cisco`, service `ldp` | 1 | network device log; no membership field and no admitted source |
+| product `cisco`, service `duo` | 1 | cloud or SaaS audit log; records carry no logsource field and the pipeline admits no such source (CloudTrail aside) |
+| product `cisco`, service `bgp` | 1 | network device log; no membership field and no admitted source |
+| category `database` | 1 | generic category any vendor can emit; no membership field, and its keyword rules would search every event |
+| service `nginx` | 1 | generic category any vendor can emit; no membership field, and its keyword rules would search every event |
+| service `netflow` | 1 | network device log; no membership field and no admitted source |
+
+The common reason for the non-Windows rows: an entry needs a membership
+test, and those records carry no field like `channel` to test. Binding them
+means either an entry that admits every event, which lets their keyword
+rules search Windows events, or a new field every producer must stamp.
+Neither can be checked against anything in the pinned corpus, which has no
+reference binding and no sample events for them.
+
 ## Reading the headline number
 
 39.3% is not the interesting figure. Of the 1908 rejections in the `rules`
@@ -59,7 +188,7 @@ engine rather than the config, or this table would say nothing.
 
 ## Per-code commentary
 
-### `no-taxonomy` — 2388 rules, intended
+### `no-taxonomy` — 2388 rules in the 2026-09-21 run, intended
 
 The rule declares a logsource `config/taxonomy/` does not bind. Nothing is
 wrong with the rule or the engine; this deployment does not ingest that
@@ -69,6 +198,14 @@ Closing it is config work: one file per logsource. It is deliberately not
 closed wholesale here, because a taxonomy entry asserting a mapping nobody
 verified would bind rules to the wrong fields and match silently wrong
 things. That is worse than a loud rejection. See `docs/taxonomy.md`.
+
+### `field-case` — 0 rules, a guard
+
+Added with the Windows taxonomy. A rule that reads a field under a spelling
+differing only in case from a taxonomy name would load and never match,
+because the normalizer renames the event's field (`docs/taxonomy.md`). No
+rule in the pinned corpus does this; the code exists for hand-written rules
+and for corpus updates.
 
 ### `aggregation` — 54 rules, intended and permanent
 

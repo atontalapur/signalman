@@ -1,0 +1,24 @@
+logsource:
+  product: windows
+  service: system
+match:
+  channel: System
+fields:
+  EventID: event_id
+  Channel: channel
+  Provider_Name: Provider_Name
+  ImagePath: ImagePath
+  ServiceName: ServiceName
+  param1: param1
+  param2: param2
+  Binary: Binary
+  IsatapRouter: IsatapRouter
+  AccountName: AccountName
+  ProcessId: ProcessId
+  DeviceName: DeviceName
+  param3: param3
+  HiveName: HiveName
+  Origin: Origin
+  Description: Description
+  Caption: Caption
+  Level: Level

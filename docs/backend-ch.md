@@ -112,10 +112,15 @@ approximated.
 | `regex` | a regex with no RE2 rendering |
 | `too-large` | a WHERE clause over 256 KiB, ClickHouse's default `max_query_size` |
 
-Every rule the frontend loads from the repo's test rules and from the
-SigmaHQ corpus (1236 rules against `config/taxonomy`) compiles. The first
-four codes are reachable only from hand-built trees. `too-large` is reached
-by two `windash` values at the five-dash limit (6250 variants).
+Every rule the frontend loads from the repo's test rules compiles, and so
+do 2404 of the 2405 it loads from the SigmaHQ corpus against
+`config/taxonomy`. The one refused is
+`rules/windows/driver_load/driver_load_win_vuln_drivers.yml`
+(`7aaaf4b8-e47c-4295-92ee-6ed40a6f60c8`), whose hash list makes a WHERE
+clause over the limit. A retro-hunt on it returns the `too-large` error;
+v1 and v2 still evaluate it live. The first four codes are reachable only from
+hand-built trees. `too-large` is also reached by two `windash` values at
+the five-dash limit (6250 variants).
 
 ## Injection
 

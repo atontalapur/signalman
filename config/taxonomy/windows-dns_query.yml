@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  category: dns_query
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 22
+fields:
+  EventID: event_id
+  Channel: channel
+  Image: Image
+  QueryName: QueryName

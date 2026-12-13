@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: appxpackaging-om
+match:
+  channel: Microsoft-Windows-AppxPackaging/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  subjectName: subjectName

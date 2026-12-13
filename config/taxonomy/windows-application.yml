@@ -1,0 +1,16 @@
+logsource:
+  product: windows
+  service: application
+match:
+  channel: Application
+fields:
+  EventID: event_id
+  Channel: channel
+  Provider_Name: Provider_Name
+  Data: Data
+  AppName: AppName
+  Level: Level
+  ExceptionCode: ExceptionCode
+  Message: Message
+  AppVersion: AppVersion
+  ModuleName: ModuleName

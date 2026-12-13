@@ -176,6 +176,17 @@ epics:
           - 1e6 executions clean, count recorded in docs/corpus-acceptance.md.
         plan: "Plan A, Task 14"
         points: 3
+      - key: S-19
+        sprint: 5
+        title: Windows taxonomy coverage
+        story: As a detection engineer, I want the taxonomy to bind every Windows logsource SigmaHQ gives a reference binding for, so that the rules I can load are limited by what the engine expresses and not by three config files.
+        acceptance:
+          - corpusaccept loads 2847 of 3760 live rules at corpus 2e8fd89, up from 1478.
+          - Every Windows entry's channels and event ids equal tests/thor.yml in the pinned corpus.
+          - Every loaded rule with a SigmaHQ regression sample matches its real events at the expected count and agrees with pySigma.
+          - v1 and v2 digests stay equal and the differential fuzzer stays clean.
+          - docs/corpus-acceptance.md lists each logsource left unbound with its reason.
+        points: 5
 
   # ---------------------------------------------------------------- E2
   - key: E2

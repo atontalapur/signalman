@@ -1,0 +1,9 @@
+logsource:
+  product: windows
+  service: powershell-classic
+match:
+  channel: Windows PowerShell
+fields:
+  EventID: event_id
+  Channel: channel
+  Data: Data

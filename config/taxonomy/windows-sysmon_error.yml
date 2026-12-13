@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  category: sysmon_error
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 255
+fields:
+  EventID: event_id
+  Channel: channel
+  Description: Description

@@ -20,10 +20,13 @@ subpackage.
 A rule now goes from YAML to a bound, evaluable tree, or to a rejection
 carrying a code, a reason, the rule id, and a line number. `config/taxonomy/`
 holds the logsource bindings. `cmd/corpusaccept` reports how much of
-the real SigmaHQ corpus loads: 1478 of 3760 live rules against a
-three-logsource taxonomy, with three rules using Sigma features this engine
-cannot express and the rest rejected as unmapped logsources. The numbers and
-the per-code commentary are in `docs/corpus-acceptance.md`.
+the real SigmaHQ corpus loads: 2847 of 3760 live rules against a taxonomy
+of 61 logsources (Windows, plus the `antivirus` category), with three rules using Sigma features this engine
+cannot express and the rest rejected as unmapped logsources. Each entry is
+checked against SigmaHQ's own logsource config, and 458 of the loaded rules
+are run on SigmaHQ's real sample events. The numbers, the per-code
+commentary, and the list of logsources left unbound are in
+`docs/corpus-acceptance.md`.
 
 Loading is not matching, so `test/fuzz` compares the frontend against
 pySigma: rules are converted to SQLite queries by
@@ -40,6 +43,8 @@ bitset and an Aho-Corasick literal prefilter, and evaluates the rest from a
 per-event predicate bitset with no allocation. Its verdicts are compared
 with v1's one by one and by per-partition digest; over the 1,236 accepted
 `rules`-tree rules and 30.6 million generated verdicts they are identical.
+That run predates the Windows taxonomy; the 2,405 rules it now accepts are
+digest-equal on the corpus replay, and the larger run has not been repeated.
 In process on an M1 Pro it is about 125 times faster than v1 on the
 benchmark event. `docs/evaluation.md` describes it and `docs/results.md`
 has the numbers.
@@ -135,8 +140,8 @@ through the real binaries, 2,992 audit windows, zero violations
 `internal/backend/ch` is the second execution target. It compiles a loaded
 rule into a ClickHouse WHERE clause over an events table, and `RetroHunt`
 runs it over a time window through `database/sql`. Every node type and
-modifier the frontend accepts compiles, and every rule the corpus loads
-compiles. Where ClickHouse disagrees with Go (case folding, regex dot and
+modifier the frontend accepts compiles, and 2404 of the 2405 rules the
+corpus loads compile; one hash list is refused as `too-large`. Where ClickHouse disagrees with Go (case folding, regex dot and
 Unicode tables, NULL, number and address parsing, invalid UTF-8), the event
 is stored with the value v1 would compute, so the SQL only compares.
 `docs/backend-ch.md` lists each leak. `signalman-sink -lane events` stores
@@ -195,7 +200,7 @@ detector.
 
 | Plan | What it delivers | State |
 |---|---|---|
-| A. Sigma frontend | event model, lexer, parser, AST, modifiers, taxonomy, rule loader, pySigma differential fuzzer | done: frontend loads 1478 of 3760 corpus rules with coded rejections; differential fuzzer green, gate passed |
+| A. Sigma frontend | event model, lexer, parser, AST, modifiers, taxonomy, rule loader, pySigma differential fuzzer | done: frontend loads 2847 of 3760 corpus rules with coded rejections; differential fuzzer green, gate passed |
 | B. Reference evaluator and CLI | `internal/engine/v1`, verdict digest, `signalman test` and `explain` | done: twenty rules pass their fixtures; shuffle property green, gate passed |
 | C. Pipeline | Redpanda ingest, normalizer, bounded stages, drop ledger, invariant audit job | done: one-hour soak on Redpanda, 3.72M events, audit green throughout, gate passed |
 | D. Sink and SQL backend | ClickHouse alert schema, AST to SQL compiler, retro-hunt | done: SQL compiler, alert and events sinks, `signalman hunt`; the hunt over `rules/` equals a v1 replay on a real ClickHouse, gate passed |

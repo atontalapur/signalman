@@ -1,0 +1,11 @@
+logsource:
+  product: windows
+  service: taskscheduler
+match:
+  channel: Microsoft-Windows-TaskScheduler/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  Path: Path
+  TaskName: TaskName
+  UserName: UserName

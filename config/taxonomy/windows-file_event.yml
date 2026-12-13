@@ -1,0 +1,17 @@
+logsource:
+  product: windows
+  category: file_event
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 11
+fields:
+  EventID: event_id
+  Channel: channel
+  TargetFilename: TargetFilename
+  Image: Image
+  CommandLine: CommandLine
+  ParentImage: ParentImage
+  ParentCommandLine: ParentCommandLine
+  User: User
+  CreationUtcTime: CreationUtcTime
+  IntegrityLevel: IntegrityLevel

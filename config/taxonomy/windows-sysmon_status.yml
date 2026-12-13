@@ -1,0 +1,12 @@
+logsource:
+  product: windows
+  category: sysmon_status
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id:
+    - 4
+    - 16
+fields:
+  EventID: event_id
+  Channel: channel
+  State: State

@@ -3,6 +3,35 @@
 All notable changes to this project are documented here. Format follows
 Keep a Changelog; versions follow SemVer. `/ship` appends entries.
 
+## [0.21.0] - 2026-12-12
+
+### Added
+
+- The taxonomy covers Windows. `config/taxonomy/` goes from 3 logsources
+  to 61, and the frontend loads 2847 of the 3760 live SigmaHQ rules at
+  corpus `2e8fd89`, up from 1478. TaxonomyV is now `d3033188e63aaadc`
+  (was `33c005fb8a7c69be`), so every RuleSetV and verdict digest changes.
+- A match criterion may be a list, meaning any one of its members, for a
+  logsource that spans several channels or event ids.
+- Every Windows entry is compared with SigmaHQ's `tests/thor.yml`, and
+  every loaded rule that has a SigmaHQ regression sample is run on its
+  real events through the normalizer and v1 (458 rules, 497 events). The
+  rule matches its event 483 times. pySigma gives the same verdict on 476
+  of the 497 events, refuses the rule on 20, and 1 is a listed gap.
+- The taxonomy loader refuses a match criterion with no value, a list
+  member repeated in another case, and two field names that differ only in
+  case. A rule reading a field under a spelling the normalizer never
+  produces is rejected with the new code `field-case` (0 corpus rules).
+- Go toolchain 1.27.5, which clears the standard library advisories
+  govulncheck reports against 1.27.3.
+
+### Changed
+
+- 913 rules are still rejected, each with a code, rule id, and line: 3 use
+  a modifier the engine cannot express, and 910 are on logsources left
+  unbound because nothing in the pinned corpus can verify a binding for
+  them. `docs/corpus-acceptance.md` lists each with its reason.
+
 ## [0.20.0] - 2026-11-08
 
 ### Added

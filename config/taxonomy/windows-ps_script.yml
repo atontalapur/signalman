@@ -1,0 +1,13 @@
+logsource:
+  product: windows
+  category: ps_script
+match:
+  channel:
+    - Microsoft-Windows-PowerShell/Operational
+    - PowerShellCore/Operational
+  event_id: 4104
+fields:
+  EventID: event_id
+  Channel: channel
+  ScriptBlockText: ScriptBlockText
+  Path: Path

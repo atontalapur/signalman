@@ -1,0 +1,10 @@
+logsource:
+  product: windows
+  category: file_executable_detected
+match:
+  channel: Microsoft-Windows-Sysmon/Operational
+  event_id: 29
+fields:
+  EventID: event_id
+  Channel: channel
+  TargetFilename: TargetFilename

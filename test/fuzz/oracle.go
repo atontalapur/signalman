@@ -338,6 +338,8 @@ func known(errG, errP error) bool {
 		switch lerr.Code {
 		case sigma.CodeNoTaxonomy:
 			return true // the oracle has no taxonomy layer at all
+		case sigma.CodeFieldCase:
+			return true // the oracle has no normalizer to respell a field
 		case sigma.CodeAggregation:
 			return true // deliberate scope cut; pySigma converts these
 		case sigma.CodeMissingID:

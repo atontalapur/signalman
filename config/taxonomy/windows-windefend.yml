@@ -1,0 +1,17 @@
+logsource:
+  product: windows
+  service: windefend
+match:
+  channel: Microsoft-Windows-Windows Defender/Operational
+fields:
+  EventID: event_id
+  Channel: channel
+  ProcessName: Process Name
+  NewValue: New Value
+  SourceName: Source Name
+  Path: Path
+  OldValue: Old Value
+  Value: Value
+  Feature_Name: Feature_Name
+  Reason: Reason
+  ThreatName: Threat Name
