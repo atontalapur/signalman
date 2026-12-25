@@ -263,6 +263,7 @@ internal/pipe/chsink/   ClickHouse sink lanes (alerts, events): batch insert, co
 internal/differ/        bounded merge join of the two verdict streams, divergence classes
 internal/cutover/       gate criteria G0 to G6, Prometheus source, corpus replay, game day measurement, docs/cutover.md recording
 internal/corpus/        NDJSON event corpus reader shared by noise, bench and the G0 replay
+internal/corpustest/    finds the SigmaHQ corpus for tests: skip locally, fail in CI
 internal/broker/        broker interface, in-memory implementation; kafka/ is franz-go
 internal/loadtest/      in-process load harness: pacer, output tap, failure injection, the seven experiments
 internal/obs/           metrics, including the scrape-time staleness and canary age gauges
@@ -284,12 +285,12 @@ docs/backend-ch.md      the ClickHouse backend, its schema, rejections, dialect 
 docs/load.md            the seven load experiments: where work queued, what fell behind, correctness
 docs/results.md         measured numbers: fuzzer, corpus, benchmarks, pipeline baseline
 docs/authoring.md       writing rules: supported subset, rejections, fixtures, budgets, PR gates
-corpora/                third-party rule corpus clone, gitignored
+corpora/                third-party rule corpus clone, gitignored (make corpus)
 config/taxonomy/        logsource bindings, hashed into every verdict
 rules/                  twenty hand-written rules and signalman-canary, each with a .test.yml fixture
 docs/superpowers/plans/ roadmap and per-plan task lists
 docs/backlog.yml        Jira source of truth, synced by scripts/jira_sync.py
-scripts/                backlog validator, Jira sync, differential fuzzer run stats, noise corpus generator
+scripts/                corpus fetch, backlog validator, Jira sync, differential fuzzer run stats, noise corpus generator
 testdata/noise/         the synthetic benign corpus the noise gate measures rules against
 .github/workflows/      ci, nightly fuzz, release, rules (the rule PR gates)
 ```
@@ -301,7 +302,11 @@ that needs them.
 
 - Go 1.27, module `github.com/atontalapur/signalman`.
 - `make check` before every commit: gofmt, vet, `go mod tidy` diff, build,
-  race tests, staticcheck, govulncheck. CI runs the same target.
+  race tests, corpus tests, staticcheck, govulncheck. CI runs the same target.
+- `make corpus` fetches the SigmaHQ corpus into `corpora/sigmahq` at the
+  commit pinned in `scripts/fetch_sigmahq.sh`. Without it the corpus tests
+  skip locally and fail when `CI=true`. `SIGNALMAN_CORPUS` points them at
+  another clone; give it an absolute path.
 - `make integration` needs Redpanda and ClickHouse from `deploy/docker-compose.yml`:
   `docker compose -f deploy/docker-compose.yml up -d --wait`. Integration tests
   carry the `integration` build tag and reach Redpanda at `localhost:19092`
@@ -380,9 +385,8 @@ that needs them.
   `python3 -m venv test/fuzz/.venv && test/fuzz/.venv/bin/pip install --require-hashes -r test/fuzz/requirements.txt`.
   Without it every case in `test/fuzz` skips, so a green `make check` on a
   machine with no venv says nothing about the fuzzer.
-- The corpus tests in `internal/engine/v2` look for the SigmaHQ clone at
-  `corpora/sigmahq` or at `SIGNALMAN_CORPUS`, and skip without it, as CI
-  does. `SIGNALMAN_EQUIV_PER_RULE` lengthens the equivalence stream and
+- The corpus tests in `internal/engine/v2` skip under `-race`; `make test-corpus`
+  runs them without it. `SIGNALMAN_EQUIV_PER_RULE` lengthens the equivalence stream and
   `SIGNALMAN_LATENCY=1` turns on the latency report.
 - `make check-backlog` after editing `docs/backlog.yml`.
 - Debt too small for a story lives in `TODOS.md`.

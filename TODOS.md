@@ -12,10 +12,10 @@ Engineering debt too small for a Jira story. Stories live in `docs/backlog.yml`.
 **Priority:** P4
 **Depends on:** Plan A Task 13
 
-### Fetch the SigmaHQ corpus in CI
-**What:** `TestShippedTaxonomyAgreesWithSigmaHQ`, `TestCorpusRuleFieldsSurviveTheNormalizer` and `TestCorpusRegressionEvents` skip when `corpora/sigmahq` is absent, which is always in CI. Clone it at the pinned commit `2e8fd89` in the `go` job and fail under `CI=true` when it is missing.
-**Why:** In CI only `TestShippedTaxonomyBindings` guards the 58 Windows entries, and it pins channels, event ids and a few renames. A wrong rename outside that table, or a rule regression on a real event, is caught only on a machine with the corpus.
-**Context:** From the Windows taxonomy review (S-19). Touches `.github/workflows/ci.yml`, so run `/security-review` on the diff before opening the PR. The clone is about 3,800 rule files plus `regression_data`; a shallow fetch of one commit keeps it small. Also add a rule on a list-criterion logsource (`registry_event`) to the v2 harness fixtures so v1/v2 agreement on a list matcher runs without the corpus.
+### Build the oracle venv in the release job
+**What:** `release.yml` runs `make check`, and Actions sets `CI=true`, but the job never builds `test/fuzz/.venv`. `requireOracle` fails without it, so the first `v*` tag would stop at `make check`.
+**Why:** No release has been cut, so nothing has hit this. The tag would have to be redone after the fix.
+**Context:** Found while adding the corpus to that job. Copying the venv step from `ci.yml` runs pip packages in a job whose token can write releases and packages. A separate job with `contents: read` that runs `make check`, with `goreleaser` depending on it, avoids that. Run `/security-review` on the diff.
 **Effort:** S
 **Priority:** P2
 **Depends on:** nothing
@@ -37,6 +37,15 @@ Engineering debt too small for a Jira story. Stories live in `docs/backlog.yml`.
 **Depends on:** Plan A Task 14
 
 ## Completed
+
+### Fetch the SigmaHQ corpus in CI
+**What:** `TestShippedTaxonomyAgreesWithSigmaHQ`, `TestCorpusRuleFieldsSurviveTheNormalizer` and `TestCorpusRegressionEvents` skip when `corpora/sigmahq` is absent, which is always in CI. Clone it at the pinned commit `2e8fd89` in the `go` job and fail under `CI=true` when it is missing.
+**Why:** In CI only `TestShippedTaxonomyBindings` guards the 58 Windows entries, and it pins channels, event ids and a few renames. A wrong rename outside that table, or a rule regression on a real event, is caught only on a machine with the corpus.
+**Context:** From the Windows taxonomy review (S-19). Touches `.github/workflows/ci.yml`, so run `/security-review` on the diff before opening the PR. The clone is about 3,800 rule files plus `regression_data`; a shallow fetch of one commit keeps it small. Also add a rule on a list-criterion logsource (`registry_event`) to the v2 harness fixtures so v1/v2 agreement on a list matcher runs without the corpus.
+**Effort:** S
+**Priority:** P2
+**Depends on:** nothing
+**Completed:** v0.21.1 (2026-12-25). `scripts/fetch_sigmahq.sh` holds the pin and `make corpus` runs it in the `go`, `integration` and release jobs. Every corpus test finds the clone through `internal/corpustest`, which skips locally and fails under `CI=true`. The v2 corpus tests run in `make test-corpus`, part of `make check`, without `-race`. The `registry_event` rule is in `internal/engine/v2/testdata/rules`.
 
 ### Decide whether a wildcard inside an encoded value is a load error
 **What:** `CommandLine|base64|contains: '*foo*'` encodes the asterisks as literal bytes here and matches the base64 of `*foo*`. pySigma rejects the rule outright ("Base64 encoding of strings with wildcards is not allowed").
