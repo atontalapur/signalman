@@ -1,0 +1,13 @@
+title: Value written to a Run key
+id: 1f1a1f1a-0005-4000-8000-000000000005
+status: experimental
+level: medium
+logsource:
+  product: windows
+  category: registry_event
+detection:
+  selection:
+    TargetObject|contains: '\CurrentVersion\Run\'
+  filter:
+    Image|endswith: '\msiexec.exe'
+  condition: selection and not filter

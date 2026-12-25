@@ -47,6 +47,7 @@ func fixtureSources(t testing.TB) []ruleSource {
 	return []ruleSource{
 		{"sigma-fixtures", loadSet(t, "../../sigma/testdata/rules", "../../sigma/testdata/taxonomy")},
 		{"v1-fixtures", loadSet(t, "../v1/testdata/rules", "../v1/testdata/taxonomy")},
+		{"v2-fixtures", loadSet(t, "testdata/rules", "../../../config/taxonomy")},
 		{"shipped-rules", loadSet(t, "../../../rules", "../../../config/taxonomy")},
 	}
 }
@@ -107,7 +108,7 @@ func genEvents(rs *sigma.RuleSet, perRule int, seed int64) []*event.Event {
 		for k := 0; k < perRule; k++ {
 			f := map[string]event.Value{}
 			if rng.Intn(10) != 0 {
-				satisfyLogsource(r, f)
+				satisfyLogsource(r, f, rng)
 			}
 			satisfy(r.Cond, f, rng)
 			switch rng.Intn(4) {
@@ -139,7 +140,10 @@ func genEvents(rs *sigma.RuleSet, perRule int, seed int64) []*event.Event {
 	return out
 }
 
-func satisfyLogsource(r *sigma.Rule, f map[string]event.Value) {
+// satisfyLogsource writes the values that bind an event to r's logsource. A
+// list criterion gets one of its members at random, so every member is tried
+// over a stream. A single value draws nothing from rng.
+func satisfyLogsource(r *sigma.Rule, f map[string]event.Value, rng *rand.Rand) {
 	var walk func(ast.Node)
 	walk = func(n ast.Node) {
 		switch n := n.(type) {
@@ -148,8 +152,12 @@ func satisfyLogsource(r *sigma.Rule, f map[string]event.Value) {
 				walk(c)
 			}
 		case *ast.Pred:
-			if len(n.Vals) > 0 {
+			switch len(n.Vals) {
+			case 0:
+			case 1:
 				f[n.Field] = n.Vals[0]
+			default:
+				f[n.Field] = n.Vals[rng.Intn(len(n.Vals))]
 			}
 		}
 	}
@@ -431,5 +439,36 @@ func TestFixtureSourcesCoverShippedRules(t *testing.T) {
 	}
 	if len(got.Rules) == 0 || len(got.Rules) != len(files) {
 		t.Fatalf("shipped-rules loaded %d rules from %d rule files", len(got.Rules), len(files))
+	}
+}
+
+// TestFixtureSourcesCoverListLogsource keeps a rule whose logsource has a
+// list criterion in the fixtures. The equivalence stream must match it
+// through every member of the list, or v2 could drop one unnoticed.
+func TestFixtureSourcesCoverListLogsource(t *testing.T) {
+	var rs *sigma.RuleSet
+	for _, src := range fixtureSources(t) {
+		if src.name == "v2-fixtures" {
+			rs = src.rs
+		}
+	}
+	if rs == nil || len(rs.Rules) != 1 {
+		t.Fatalf("v2-fixtures is %+v, want the one registry_event rule", rs)
+	}
+	matched := map[string]int{}
+	e := New(rs)
+	for _, ev := range genEvents(rs, 40, 1) { // the TestEquivalenceOnFixtures stream
+		if e.Evaluate(ev)[0].Matched {
+			id, _ := ev.Fields["event_id"].Text()
+			matched[id]++
+		}
+	}
+	for _, id := range []string{"12", "13", "14"} {
+		if matched[id] == 0 {
+			t.Errorf("no event with event_id %s matched: %v", id, matched)
+		}
+	}
+	if len(matched) != 3 {
+		t.Errorf("matched on event ids %v, want only 12, 13 and 14", matched)
 	}
 }

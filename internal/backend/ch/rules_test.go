@@ -16,6 +16,7 @@ func TestEveryLoadedRuleCompiles(t *testing.T) {
 	sets := []struct{ rules, taxonomy string }{
 		{"../../sigma/testdata/rules", "../../sigma/testdata/taxonomy"},
 		{"../../engine/v1/testdata/rules", "../../engine/v1/testdata/taxonomy"},
+		{"../../engine/v2/testdata/rules", "../../../config/taxonomy"},
 		{"../../../rules", "../../../config/taxonomy"},
 		{corpus, "../../../config/taxonomy"},
 	}
