@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"math/rand"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/atontalapur/signalman/internal/corpustest"
 	v1 "github.com/atontalapur/signalman/internal/engine/v1"
 	"github.com/atontalapur/signalman/internal/event"
 	"github.com/atontalapur/signalman/internal/sigma"
@@ -42,7 +41,7 @@ func loadSet(t testing.TB, rulesDir, taxDir string) *sigma.RuleSet {
 }
 
 // fixtureSources are the rule sets checked into the repository, including the
-// shipped rules/ directory, so they run in CI where the corpus does not exist.
+// shipped rules/ directory, so they run without the corpus and under -race.
 func fixtureSources(t testing.TB) []ruleSource {
 	t.Helper()
 	return []ruleSource{
@@ -52,20 +51,18 @@ func fixtureSources(t testing.TB) []ruleSource {
 	}
 }
 
-// corpusRoot is the SigmaHQ clone. SIGNALMAN_CORPUS overrides the default,
-// which is the gitignored corpora/ directory at the module root.
-func corpusRoot() string {
-	if d := os.Getenv("SIGNALMAN_CORPUS"); d != "" {
-		return d
+// corpusTree is one rule tree of the SigmaHQ corpus. Every corpus test here
+// evaluates on one goroutine, where the race detector finds nothing and
+// costs minutes, so under -race they skip and `make test-corpus` runs them
+// without it. The corpus is looked up first: in CI a missing one fails
+// either way.
+func corpusTree(t testing.TB, tree string) string {
+	t.Helper()
+	dir := corpustest.Path(t, tree)
+	if raceEnabled {
+		t.Skip("corpus tests run without -race: make test-corpus")
 	}
-	return "../../../corpora/sigmahq"
-}
-
-// corpusDir is the corpus `rules` tree, or an error when it is absent.
-func corpusDir() (string, error) {
-	dir := filepath.Join(corpusRoot(), "rules")
-	_, err := os.Stat(dir)
-	return dir, err
+	return dir
 }
 
 var (
@@ -75,14 +72,10 @@ var (
 )
 
 // corpusSource loads the accepted SigmaHQ `rules` tree against the shipping
-// taxonomy: the same set the v1 baseline benchmark measures. It skips when
-// the corpus is absent, which it is in CI.
+// taxonomy: the same set the v1 baseline benchmark measures.
 func corpusSource(t testing.TB) *sigma.RuleSet {
 	t.Helper()
-	dir, err := corpusDir()
-	if err != nil {
-		t.Skip("SigmaHQ corpus not vendored (set SIGNALMAN_CORPUS or clone into corpora/sigmahq)")
-	}
+	dir := corpusTree(t, "rules")
 	corpusOnce.Do(func() {
 		tax, err := sigma.LoadTaxonomy("../../../config/taxonomy")
 		if err != nil {

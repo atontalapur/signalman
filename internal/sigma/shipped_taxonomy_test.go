@@ -2,7 +2,6 @@ package sigma
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/atontalapur/signalman/internal/corpustest"
 	"github.com/atontalapur/signalman/internal/event"
 )
 
@@ -63,16 +63,13 @@ func TestCorpusRuleFieldsSurviveTheNormalizer(t *testing.T) {
 	if testing.Short() {
 		t.Skip("corpus acceptance is not a short test")
 	}
-	if _, err := os.Stat("../../corpora/sigmahq/rules"); err != nil {
-		t.Skip("SigmaHQ corpus not vendored")
-	}
 	tax := shippedTax(t)
 	canon := map[string]string{}
 	for _, name := range tax.FieldNames() {
 		canon[strings.ToLower(name)] = name
 	}
 	for _, tree := range []string{"rules", "rules-emerging-threats", "rules-threat-hunting", "rules-compliance"} {
-		rs, _, err := LoadRuleSet(filepath.Join("../../corpora/sigmahq", tree), tax)
+		rs, _, err := LoadRuleSet(corpustest.Path(t, tree), tax)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,9 +105,9 @@ type thorConfig struct {
 // channel or an event id nobody checked binds rules to the wrong events and
 // reports nothing, which is the failure the taxonomy exists to prevent.
 func TestShippedTaxonomyAgreesWithSigmaHQ(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("../../corpora/sigmahq", "tests", "thor.yml"))
+	b, err := os.ReadFile(corpustest.Path(t, "tests", "thor.yml"))
 	if err != nil {
-		t.Skip("SigmaHQ corpus not vendored")
+		t.Fatal(err)
 	}
 	var thor thorConfig
 	if err := yaml.Unmarshal(b, &thor); err != nil {
