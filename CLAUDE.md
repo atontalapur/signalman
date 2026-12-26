@@ -30,7 +30,9 @@ Copied from the spec. Do not trade any of these for a shortcut.
 ## Commands
 
 - `make check` before every commit. It is what CI runs: gofmt, vet, tidy,
-  build, race tests, staticcheck, govulncheck.
+  build, race tests, corpus tests, staticcheck, govulncheck.
+- `make corpus` fetches the pinned SigmaHQ corpus. Without it the corpus
+  tests skip locally and fail under `CI=true`.
 - `make integration` needs Redpanda and ClickHouse from `deploy/docker-compose.yml`.
 - `make fuzz FUZZTIME=30s` runs every fuzz target except the pySigma
   differential one; nightly CI runs 10m each.

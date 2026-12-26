@@ -18,6 +18,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/atontalapur/signalman/internal/broker"
+	"github.com/atontalapur/signalman/internal/corpustest"
 	"github.com/atontalapur/signalman/internal/engine/v1"
 	"github.com/atontalapur/signalman/internal/engine/v2"
 	"github.com/atontalapur/signalman/internal/event"
@@ -26,12 +27,6 @@ import (
 	"github.com/atontalapur/signalman/internal/sigma"
 	"github.com/atontalapur/signalman/internal/sigma/ast"
 )
-
-// regressionCorpus is the SigmaHQ clone. Its regression_data tree holds real
-// Windows events, each tied to the rule that must match it, and it is the
-// only ground truth for a taxonomy entry that does not come from reading
-// the same documentation that produced the entry.
-var regressionCorpus = filepath.Join("..", "..", "corpora", "sigmahq")
 
 // liveTrees are the rule trees the acceptance count covers.
 var liveTrees = []string{"rules", "rules-emerging-threats", "rules-threat-hunting", "rules-compliance"}
@@ -53,7 +48,7 @@ func ruleIndex(t *testing.T) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, tree := range liveTrees {
-		err := filepath.WalkDir(filepath.Join(regressionCorpus, tree), func(p string, d fs.DirEntry, err error) error {
+		err := filepath.WalkDir(corpustest.Path(t, tree), func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || filepath.Ext(p) != ".yml" {
 				return err
 			}
@@ -240,14 +235,15 @@ func readsBool(n ast.Node) bool {
 // The generative fuzzer cannot do this job. It stamps the taxonomy's match
 // criteria on each event, so it never tests whether an entry's channel and
 // event id are the right ones, and it only writes process_creation rules.
-// Here the events are real and nothing is stamped.
+// Here the events are real and nothing is stamped: regression_data ties each
+// one to the rule that must match it, and it is the only ground truth for a
+// taxonomy entry that does not come from reading the same documentation
+// that produced the entry.
 func TestCorpusRegressionEvents(t *testing.T) {
 	if testing.Short() {
 		t.Skip("corpus regression is not a short test")
 	}
-	if _, err := os.Stat(filepath.Join(regressionCorpus, "regression_data")); err != nil {
-		t.Skip("SigmaHQ corpus not vendored: git clone https://github.com/SigmaHQ/sigma corpora/sigmahq")
-	}
+	regressionData := corpustest.Path(t, "regression_data")
 	requireOracle(t)
 	o, err := StartOracle()
 	if err != nil {
@@ -263,7 +259,7 @@ func TestCorpusRegressionEvents(t *testing.T) {
 	norm := pipe.NewNormalizer(tax, pipe.NormalizeConfig{}, obs.New(prometheus.NewRegistry()))
 
 	var infos []string
-	err = filepath.WalkDir(filepath.Join(regressionCorpus, "regression_data"), func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(regressionData, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.Name() == "info.yml" {
 			infos = append(infos, p)
 		}
@@ -322,7 +318,7 @@ func TestCorpusRegressionEvents(t *testing.T) {
 		eng := v1.New(rs)
 
 		for _, test := range info.Tests {
-			sample := filepath.Join(regressionCorpus, strings.TrimSuffix(test.Path, filepath.Ext(test.Path))+".json")
+			sample := filepath.Join(filepath.Dir(regressionData), strings.TrimSuffix(test.Path, filepath.Ext(test.Path))+".json")
 			objs, err := evtxEvents(sample)
 			if err != nil {
 				t.Fatalf("%s: %v", sample, err)

@@ -3,6 +3,33 @@
 All notable changes to this project are documented here. Format follows
 Keep a Changelog; versions follow SemVer. `/ship` appends entries.
 
+## [0.21.1] - 2026-12-25
+
+### Added
+
+- CI runs the SigmaHQ corpus tests. `make corpus` fetches the corpus at the
+  pinned commit, and the `go`, `integration` and release jobs call it. Until
+  now these tests skipped in CI: rule acceptance, the taxonomy against
+  `tests/thor.yml`, the regression events, the ClickHouse compile of every
+  loaded rule, and v2 against v1 over the corpus.
+- A corpus test fails under `CI=true` when the corpus is missing. Locally it
+  still skips, and `make check` prints a note.
+- `scripts/fetch_sigmahq.sh` builds the corpus beside its destination and
+  renames it into place, so an interrupted first run can be repeated. It
+  checks that git acts on the corpus and not on this repository, and refuses
+  a corpus with local changes.
+- `SIGNALMAN_CORPUS` may be relative for the corpus tests. It starts at the
+  repository root.
+- The v2 fixtures hold a `registry_event` rule, whose logsource lists three
+  event ids, so v2 is held to v1 on a list criterion without the corpus.
+
+### Changed
+
+- The v2 corpus tests skip under `-race` and run in `make test-corpus`, which
+  is part of `make check`. Each evaluates on one goroutine, so the race
+  detector only made them slower. That run also covers v2's allocation test
+  and compile time budget, which CI never ran before.
+
 ## [0.21.0] - 2026-12-12
 
 ### Added

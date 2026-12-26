@@ -2,26 +2,23 @@ package sigma
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"testing"
-)
 
-const corpusDir = "../../corpora/sigmahq/rules"
+	"github.com/atontalapur/signalman/internal/corpustest"
+)
 
 // TestCorpusEveryRuleIsAcceptedOrRejectedWithAReason is the gate for Plan A.
 // There is no third outcome: a rule either loads or produces exactly one
 // LoadError carrying a code and a reason.
 //
-// It is skipped under -short and when the corpus is not vendored, because
-// the corpus is a third-party clone under corpora/, which is gitignored.
+// It is skipped under -short. Without the corpus it skips locally and fails
+// in CI (see corpustest.Path).
 func TestCorpusEveryRuleIsAcceptedOrRejectedWithAReason(t *testing.T) {
 	if testing.Short() {
 		t.Skip("corpus acceptance is not a short test")
 	}
-	if _, err := os.Stat(corpusDir); err != nil {
-		t.Skip("SigmaHQ corpus not vendored: git clone --depth 1 https://github.com/SigmaHQ/sigma corpora/sigmahq")
-	}
+	corpusDir := corpustest.Path(t, "rules")
 	tax, err := LoadTaxonomy("../../config/taxonomy")
 	if err != nil {
 		t.Fatal(err)
@@ -54,9 +51,7 @@ func TestCorpusLoadIsDeterministic(t *testing.T) {
 	if testing.Short() {
 		t.Skip("corpus acceptance is not a short test")
 	}
-	if _, err := os.Stat(corpusDir); err != nil {
-		t.Skip("SigmaHQ corpus not vendored")
-	}
+	corpusDir := corpustest.Path(t, "rules")
 	tax, err := LoadTaxonomy("../../config/taxonomy")
 	if err != nil {
 		t.Fatal(err)

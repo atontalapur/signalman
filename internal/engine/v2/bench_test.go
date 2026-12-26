@@ -2,7 +2,6 @@ package v2
 
 import (
 	"os"
-	"path/filepath"
 	"sort"
 	"testing"
 	"time"
@@ -93,9 +92,6 @@ func benchEvaluate(b *testing.B, rs *sigma.RuleSet, evs []*event.Event) {
 // first file, as LoadRuleSet does within one tree.
 func largestCorpus(t testing.TB) *sigma.RuleSet {
 	t.Helper()
-	if _, err := corpusDir(); err != nil {
-		t.Skip("SigmaHQ corpus not vendored")
-	}
 	tax, err := sigma.LoadTaxonomy("../../../config/taxonomy")
 	if err != nil {
 		t.Fatal(err)
@@ -103,11 +99,7 @@ func largestCorpus(t testing.TB) *sigma.RuleSet {
 	merged := &sigma.RuleSet{TaxonomyV: tax.Version, Version: "merged"}
 	seen := map[string]bool{}
 	for _, tree := range []string{"rules", "rules-emerging-threats", "rules-threat-hunting", "rules-compliance"} {
-		dir := filepath.Join(corpusRoot(), tree)
-		if _, err := os.Stat(dir); err != nil {
-			continue
-		}
-		rs, _, err := sigma.LoadRuleSet(dir, tax)
+		rs, _, err := sigma.LoadRuleSet(corpusTree(t, tree), tax)
 		if err != nil {
 			t.Fatal(err)
 		}

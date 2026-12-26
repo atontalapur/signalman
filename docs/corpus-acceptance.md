@@ -8,7 +8,7 @@ code has a paragraph here saying whether it is intended.
 Regenerate with:
 
 ```bash
-git clone --depth 1 https://github.com/SigmaHQ/sigma corpora/sigmahq
+make corpus
 go run ./cmd/corpusaccept -rules corpora/sigmahq/rules
 ```
 

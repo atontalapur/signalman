@@ -136,30 +136,31 @@ func TestEvaluateIntoDoesNotAllocate(t *testing.T) {
 	if raceEnabled {
 		t.Skip("sync.Pool drops entries under the race detector")
 	}
-	sources := fixtureSources(t)
-	if !testing.Short() {
-		if _, err := corpusDir(); err == nil {
-			sources = append(sources, ruleSource{"corpus", corpusSource(t)})
+	check := func(t *testing.T, rs *sigma.RuleSet) {
+		e := New(rs)
+		evs := genEvents(rs, 2, 11)
+		buf := make([]event.Verdict, 0, len(rs.Rules))
+		for _, ev := range evs {
+			buf = e.EvaluateInto(buf[:0], ev)
+		}
+		i := 0
+		allocs := testing.AllocsPerRun(len(evs), func() {
+			buf = e.EvaluateInto(buf[:0], evs[i%len(evs)])
+			i++
+		})
+		if allocs != 0 {
+			t.Fatalf("EvaluateInto allocated %.2f times per event", allocs)
 		}
 	}
-	for _, src := range sources {
-		t.Run(src.name, func(t *testing.T) {
-			e := New(src.rs)
-			evs := genEvents(src.rs, 2, 11)
-			buf := make([]event.Verdict, 0, len(src.rs.Rules))
-			for _, ev := range evs {
-				buf = e.EvaluateInto(buf[:0], ev)
-			}
-			i := 0
-			allocs := testing.AllocsPerRun(len(evs), func() {
-				buf = e.EvaluateInto(buf[:0], evs[i%len(evs)])
-				i++
-			})
-			if allocs != 0 {
-				t.Fatalf("EvaluateInto allocated %.2f times per event", allocs)
-			}
-		})
+	for _, src := range fixtureSources(t) {
+		t.Run(src.name, func(t *testing.T) { check(t, src.rs) })
 	}
+	t.Run("corpus", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("corpus is not a short test")
+		}
+		check(t, corpusSource(t))
+	})
 }
 
 func TestParseInt10IsStrconv(t *testing.T) {
