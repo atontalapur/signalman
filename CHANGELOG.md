@@ -14,6 +14,10 @@ Keep a Changelog; versions follow SemVer. `/ship` appends entries.
   loaded rule, and v2 against v1 over the corpus.
 - A corpus test fails under `CI=true` when the corpus is missing. Locally it
   still skips, and `make check` prints a note.
+- `scripts/fetch_sigmahq.sh` builds the corpus beside its destination and
+  renames it into place, so an interrupted first run can be repeated. It
+  checks that git acts on the corpus and not on this repository, and refuses
+  a corpus with local changes.
 - The v2 fixtures hold a `registry_event` rule, whose logsource lists three
   event ids, so v2 is held to v1 on a list criterion without the corpus.
 
