@@ -29,6 +29,7 @@ func TestMissingCorpusFailsUnderCI(t *testing.T) {
 		{"partial locally", with, "regression_data", nil, "", false},
 		{"partial under CI", with, "regression_data", map[string]string{"CI": "true"}, "", true},
 		{"override", without, "rules", map[string]string{"SIGNALMAN_CORPUS": override, "CI": "true"}, filepath.Join(override, "rules"), false},
+		{"relative override starts at the module root", with, "rules", map[string]string{"SIGNALMAN_CORPUS": filepath.Join("corpora", "sigmahq")}, found, false},
 		{"override wins over the default", with, "rules", map[string]string{"SIGNALMAN_CORPUS": without, "CI": "true"}, "", true},
 	}
 	for _, c := range cases {

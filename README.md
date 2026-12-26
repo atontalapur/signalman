@@ -306,7 +306,7 @@ that needs them.
 - `make corpus` fetches the SigmaHQ corpus into `corpora/sigmahq` at the
   commit pinned in `scripts/fetch_sigmahq.sh`. Without it the corpus tests
   skip locally and fail when `CI=true`. `SIGNALMAN_CORPUS` points them at
-  another clone; give it an absolute path.
+  another clone; a relative path starts at the repository root.
 - `make integration` needs Redpanda and ClickHouse from `deploy/docker-compose.yml`:
   `docker compose -f deploy/docker-compose.yml up -d --wait`. Integration tests
   carry the `integration` build tag and reach Redpanda at `localhost:19092`

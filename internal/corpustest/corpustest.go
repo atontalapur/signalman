@@ -16,7 +16,8 @@ import (
 // fails under CI=true: CI fetches the corpus, so its absence there is a
 // broken job, and a test that skips in CI reads green without running.
 //
-// SIGNALMAN_CORPUS overrides the default, corpora/sigmahq at the module root.
+// SIGNALMAN_CORPUS overrides the default, corpora/sigmahq. A relative
+// path starts at the module root, not at the package the test runs in.
 func Path(tb testing.TB, elem ...string) string {
 	tb.Helper()
 	root, err := moduleRoot()
@@ -38,7 +39,10 @@ func Path(tb testing.TB, elem ...string) string {
 func lookup(getenv func(string) string, moduleRoot string, elem ...string) (path, reason string, fatal bool) {
 	root := getenv("SIGNALMAN_CORPUS")
 	if root == "" {
-		root = filepath.Join(moduleRoot, "corpora", "sigmahq")
+		root = filepath.Join("corpora", "sigmahq")
+	}
+	if !filepath.IsAbs(root) {
+		root = filepath.Join(moduleRoot, root)
 	}
 	path = filepath.Join(append([]string{root}, elem...)...)
 	if _, err := os.Stat(path); err != nil {

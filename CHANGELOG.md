@@ -18,6 +18,8 @@ Keep a Changelog; versions follow SemVer. `/ship` appends entries.
   renames it into place, so an interrupted first run can be repeated. It
   checks that git acts on the corpus and not on this repository, and refuses
   a corpus with local changes.
+- `SIGNALMAN_CORPUS` may be relative for the corpus tests. It starts at the
+  repository root.
 - The v2 fixtures hold a `registry_event` rule, whose logsource lists three
   event ids, so v2 is held to v1 on a list criterion without the corpus.
 
